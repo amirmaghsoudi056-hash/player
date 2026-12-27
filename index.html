@@ -62,7 +62,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(-
 .bg g{animation:drift 9s ease-in-out infinite alternate}
 @keyframes drift{to{transform:translate(18px,-22px) scale(1.03)}}
 button{transition:transform .15s,opacity .15s,filter .2s}
-button:active{transform:scale(.86)}
+
 #fav.on{animation:pop .45s}
 @keyframes pop{40%{transform:scale(1.4)}}
 .sheet{animation:up .28s ease-out}
@@ -254,14 +254,26 @@ function holdable(id,dir,tap){
 }
 holdable('next',1,()=>step(1));
 holdable('prev',-1,prevSong);
-$('play').onclick=()=>{if(!songs.length){sheet('sList');return}if(i<0)load(0,true);else a.paused?a.play():a.pause()};
+$('play').onclick=()=>{if(ctx)ctx.resume();if(!songs.length){sheet('sList');return}if(i<0)load(0,true);else a.paused?a.play():a.pause()};
 for(const id of['shuf','rep'])$(id).onclick=()=>{$(id).setAttribute('aria-pressed',!on(id));a.loop=on('rep')};
 $('fav').onclick=()=>{const s=songs[i];if(!s)return;s.fav=!s.fav;try{if(s.id)store('readwrite').put({...s})}catch(e){}render()};
-/* plain <audio> only, so playback keeps going in the background */
-$('vol').oninput=()=>{fill($('vol'));a.volume=$('vol').value/100};
-$('mute').onclick=()=>{a.muted=!a.muted;$('mute').style.opacity=a.muted?.35:1};
+/* iPhone ignores a.volume, so there the slider uses a Web Audio gain, created only when first touched */
 a.volume=.5;const canVolume=a.volume===.5;a.volume=1;
-if(!canVolume)for(const id of['vol','mute','pill'])$(id).hidden=true;
+let ctx,gain;
+function setVolume(){
+ const v=$('vol').value/100;fill($('vol'));
+ if(canVolume){a.volume=v;return}
+ if(!ctx){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  const C=window.AudioContext||window.webkitAudioContext;ctx=new C();gain=ctx.createGain();
+  ctx.createMediaElementSource(a).connect(gain).connect(ctx.destination);
+  ctx.onstatechange=()=>{if(ctx.state!=='running'&&!a.paused)ctx.resume()};
+ }
+ ctx.resume();gain.gain.value=v;
+}
+$('vol').oninput=setVolume;
+$('mute').onclick=()=>{a.muted=!a.muted;$('mute').style.opacity=a.muted?.35:1};
+document.addEventListener('visibilitychange',()=>{if(ctx)ctx.resume()});
 a.onplay=()=>{$('play').innerHTML=P;$('play').setAttribute('aria-label','Pause');$('stage').classList.add('playing')};
 a.onpause=()=>{$('play').innerHTML=Q;$('play').setAttribute('aria-label','Play');$('stage').classList.remove('playing')};
 a.onended=()=>step(1);
@@ -283,6 +295,12 @@ r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id',autoIncrement
 r.onsuccess=()=>{db=r.result;store('readonly').getAll().onsuccess=e=>{songs=e.target.result;render();Promise.all(songs.map(async s=>s.blob=await typed(s.blob)))}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+/* tap feel: grow, dip, settle */
+addEventListener('pointerdown',e=>{
+ const b=e.target.closest('button,.add');
+ if(!b||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+ b.animate([{transform:'scale(1)'},{transform:'scale(1.22)',offset:.35},{transform:'scale(.92)',offset:.7},{transform:'scale(1)'}],{duration:380,easing:'ease-out'});
+});
 </script>
 </body>
 </html>
