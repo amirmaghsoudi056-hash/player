@@ -99,6 +99,22 @@ button{transition:transform .15s,opacity .15s,filter .2s}
 @keyframes sideout{to{transform:translateX(100%)}}
 body{touch-action:pan-y}
 </style>
+<style>
+#sPdf{height:100%;max-height:100%;border:0;border-radius:0;background:linear-gradient(#06203f,#020912);padding-top:calc(12px + env(safe-area-inset-top));animation:sidel .3s ease-out}
+#sPdf.closing{animation:sidelout .25s ease-in forwards}
+@keyframes sidel{from{transform:translateX(-100%)}}
+@keyframes sidelout{to{transform:translateX(-100%)}}
+.phead{display:flex;align-items:center;direction:ltr;margin-bottom:12px}
+.sheet #pclose{width:48px}
+.phead h2{flex:1;font-size:19px;text-align:center;margin-right:48px}
+#sPdf .add{margin-bottom:10px}
+#pmsg{text-align:center;color:#97a3b8;font-size:14px;margin:10px 0}
+#plist img{width:56px;height:72px;object-fit:cover;border-radius:8px;margin:6px 0}
+#plist li{align-items:center;gap:8px}
+#plist span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:right}
+.sheet #plist button{width:44px}
+.sheet .go{background:#1b6fd0;border-radius:14px;margin-top:12px;font-weight:700}
+</style>
 </head>
 <body>
 <svg class="bg" viewBox="0 0 852 1846" preserveAspectRatio="none" aria-hidden="true">
@@ -141,6 +157,15 @@ body{touch-action:pan-y}
 <label class="add">افزودن آهنگ<input type="file" id="file" multiple></label>
 <input type="search" id="q" dir="auto" placeholder="جستجوی آهنگ…" aria-label="جستجوی آهنگ" autocomplete="off" enterkeyhint="search">
 <p id="msg"></p><ul id="list"></ul></div>
+<div class="sheet" id="sPdf" hidden>
+<div class="phead"><button id="pclose" aria-label="بستن">✕</button><h2 dir="rtl">تبدیل PDF و عکس</h2></div>
+<label class="add">تبدیل عکس به PDF<input type="file" id="imgs" accept="image/*" multiple></label>
+<label class="add">تبدیل PDF به عکس<input type="file" id="pdfin" accept="application/pdf,.pdf"></label>
+<p id="pmsg">برای برگشت، صفحه رو به چپ بکش.</p>
+<ul id="plist"></ul>
+<button id="make" class="go" hidden>ساخت PDF</button>
+<button id="share" class="go" hidden>ذخیره / اشتراک</button>
+</div>
 <audio id="a" playsinline></audio>
 <script>
 const $=id=>document.getElementById(id),a=$('a');
@@ -152,14 +177,14 @@ const fill=(el)=>el.style.setProperty('--p',(el.value-el.min)/(el.max-el.min)*10
 const store=m=>db.transaction('s',m).objectStore('s');
 let favView=false,favQueue=false,closing;
 function closeSheets(){
- const open=[$('sList')].filter(e=>!e.hidden);if(!open.length)return;
+ const open=[$('sList'),$('sPdf')].filter(e=>!e.hidden);if(!open.length)return;
  $('q').blur();$('shade').hidden=true;open.forEach(e=>e.classList.add('closing'));
  closing=setTimeout(()=>open.forEach(e=>{e.hidden=true;e.classList.remove('closing')}),240);
 }
 function sheet(id){
  if(!id)return closeSheets();
  clearTimeout(closing);
- for(const n of['sList']){$(n).classList.remove('closing');$(n).hidden=n!==id}
+ for(const n of['sList','sPdf']){$(n).classList.remove('closing');$(n).hidden=n!==id}
  $('shade').hidden=false;
 }
 function view(f){favView=f;$('sList').classList.toggle('fav',f);$('q').value='';render()}
@@ -185,6 +210,9 @@ addEventListener('touchend',e=>{
  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;
  if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.5)return;
  const open=!$('sList').hidden&&!$('sList').classList.contains('closing');
+ const pdf=!$('sPdf').hidden;
+ if(pdf){if(dx<0)closeSheets();return}
+ if(dx>0&&!open){sheet('sPdf');return}
  if(dx<0&&!(open&&favView)){view(true);$('sList').hidden=true;void $('sList').offsetWidth;sheet('sList')}
  else if(dx>0&&open)closeSheets();
 },{passive:true});
@@ -301,6 +329,76 @@ addEventListener('pointerdown',e=>{
  if(!b||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
  b.animate([{transform:'scale(1)'},{transform:'scale(1.22)',offset:.35},{transform:'scale(.92)',offset:.7},{transform:'scale(1)'}],{duration:380,easing:'ease-out'});
 });
+/* images to PDF, PDF to images: everything stays on the phone */
+let pics=[],out=[];
+const say=t=>$('pmsg').textContent=t;
+const toJpeg=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/jpeg',.9));
+function showList(files,editable){
+ for(const x of $('plist').querySelectorAll('img'))URL.revokeObjectURL(x.src);
+ $('plist').replaceChildren(...files.map((f,n)=>{
+  const li=document.createElement('li'),im=document.createElement('img'),t=document.createElement('span');
+  im.src=URL.createObjectURL(f);im.alt='';t.textContent=f.name;t.dir='auto';li.append(t,im);
+  if(editable)for(const[txt,label,fn]of[['↑','بالا بردن',()=>{if(n)[pics[n-1],pics[n]]=[pics[n],pics[n-1]]}],['✕','حذف',()=>pics.splice(n,1)]]){
+   const b=document.createElement('button');b.textContent=txt;b.setAttribute('aria-label',label);b.onclick=()=>{fn();refresh()};li.append(b)}
+  return li}));
+}
+function refresh(){out=[];$('share').hidden=true;$('make').hidden=!pics.length;showList(pics,true)}
+$('imgs').onchange=e=>{pics.push(...e.target.files);e.target.value='';refresh();say(pics.length+' عکس انتخاب شده. ترتیب رو تنظیم کن.')};
+async function loadImg(f){const u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}finally{URL.revokeObjectURL(u)}return im}
+async function buildPdf(files){
+ const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+ const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.byteLength??b.size};
+ const obj=(n,...body)=>{offs[n]=len;put(n+' 0 obj\n');body.forEach(put);put('\nendobj\n')};
+ put('%PDF-1.4\n');
+ const kids=files.map((f,k)=>(3+k*3)+' 0 R').join(' ');
+ obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids['+kids+']/Count '+files.length+'>>');
+ for(let k=0;k<files.length;k++){
+  const im=await loadImg(files[k]),r=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*r);c.height=Math.round(im.naturalHeight*r);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+  const jpg=await toJpeg(c),p=3+k*3,W=595,H=Math.round(595*c.height/c.width),draw='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  obj(p,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I '+(p+2)+' 0 R>>>>/Contents '+(p+1)+' 0 R>>');
+  obj(p+1,'<</Length '+draw.length+'>>stream\n'+draw+'\nendstream');
+  obj(p+2,'<</Type/XObject/Subtype/Image/Width '+c.width+'/Height '+c.height+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.size+'>>stream\n',jpg,'\nendstream');
+ }
+ const x=len,n=offs.length;
+ put('xref\n0 '+n+'\n0000000000 65535 f \n');for(let k=1;k<n;k++)put(String(offs[k]).padStart(10,'0')+' 00000 n \n');
+ put('trailer\n<</Size '+n+'/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+ return new File(parts,'ARCA.pdf',{type:'application/pdf'});
+}
+$('make').onclick=async()=>{
+ say('در حال ساخت…');$('make').disabled=true;
+ try{out=[await buildPdf(pics)];$('share').hidden=false;say('PDF آماده‌ست. «ذخیره / اشتراک» رو بزن.')}catch(e){say('ساخته نشد. عکس‌های کمتری انتخاب کن.')}
+ $('make').disabled=false;
+};
+const LIB='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const script=u=>new Promise((ok,no)=>{const t=document.createElement('script');t.src=u;t.crossOrigin='anonymous';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
+let lib;
+const pdfLib=()=>lib||(lib=script(LIB+'pdf.worker.min.js').then(()=>script(LIB+'pdf.min.js')).catch(e=>{lib=null;throw e}));
+$('pdfin').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ pics=[];refresh();say('در حال تبدیل…');
+ try{await pdfLib()}catch(x){say('بار اول برای این بخش اینترنت لازمه.');return}
+ try{
+  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
+  const total=Math.min(doc.numPages,30),made=[],base=f.name.replace(/\.pdf$/i,'');
+  for(let n=1;n<=total;n++){
+   say('صفحه '+n+' از '+total);
+   const page=await doc.getPage(n),v1=page.getViewport({scale:1}),v=page.getViewport({scale:Math.min(2.5,2000/Math.max(v1.width,v1.height))});
+   const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+   await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+   made.push(new File([await toJpeg(c)],base+' '+n+'.jpg',{type:'image/jpeg'}));
+   c.width=c.height=0;
+  }
+  out=made;showList(out,false);$('share').hidden=false;
+  say(doc.numPages>30?'فقط ۳۰ صفحه اول تبدیل شد.':'عکس‌ها آماده‌ان. «ذخیره / اشتراک» رو بزن.');
+ }catch(x){say('این PDF تبدیل نشد (شاید رمز داره).')}
+};
+$('share').onclick=async()=>{
+ if(navigator.canShare&&navigator.canShare({files:out})){try{await navigator.share({files:out})}catch(e){if(e.name!=='AbortError')say('اشتراک نشد.')}return}
+ for(const f of out){const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}
+};
+$('pclose').onclick=closeSheets;
 </script>
 </body>
 </html>
