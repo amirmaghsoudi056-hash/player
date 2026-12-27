@@ -115,6 +115,20 @@ body{touch-action:pan-y}
 .sheet #plist button{width:44px}
 .sheet .go{background:#1b6fd0;border-radius:14px;margin-top:12px;font-weight:700}
 </style>
+<style>
+#sPdf{background:linear-gradient(#1d3329,#0d1813);color:#e3efe8}
+#sPdf .add,#sPdf .go{background:#8fbfa3;color:#10231a}
+#sPdf h3{font-size:15px;margin:14px 0 8px;color:#b5d6c3}
+.trio{display:flex;gap:8px}.trio .add{flex:1;min-width:0}
+#qrow{display:block;margin:6px 0;font-size:15px}
+#qrow input{width:100%;height:34px;direction:ltr;--p:57%}
+#qrow input::-webkit-slider-runnable-track{height:6px;background:linear-gradient(90deg,#8fbfa3 var(--p),#2b463a var(--p))}
+#qrow input::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px;background:#b5d6c3}
+#qrow small{display:block;color:#9db8aa;text-align:center}
+#sPdf #pmsg{color:#b5d6c3}
+.sheet #sPdf button:disabled,#make:disabled{opacity:.5}
+#work{position:fixed;left:-9999px;width:2px;height:2px}
+</style>
 </head>
 <body>
 <svg class="bg" viewBox="0 0 852 1846" preserveAspectRatio="none" aria-hidden="true">
@@ -158,9 +172,15 @@ body{touch-action:pan-y}
 <input type="search" id="q" dir="auto" placeholder="جستجوی آهنگ…" aria-label="جستجوی آهنگ" autocomplete="off" enterkeyhint="search">
 <p id="msg"></p><ul id="list"></ul></div>
 <div class="sheet" id="sPdf" hidden>
-<div class="phead"><button id="pclose" aria-label="بستن">✕</button><h2 dir="rtl">تبدیل PDF و عکس</h2></div>
+<div class="phead"><button id="pclose" aria-label="بستن">✕</button><h2 dir="rtl">ابزار فایل</h2></div>
 <label class="add">تبدیل عکس به PDF<input type="file" id="imgs" accept="image/*" multiple></label>
-<label class="add">تبدیل PDF به عکس<input type="file" id="pdfin" accept="application/pdf,.pdf"></label>
+<label class="add">تبدیل PDF به عکس<input type="file" id="pdfin" accept="application/pdf,.pdf" ></label>
+<h3>کم کردن حجم</h3>
+<div class="trio"><label class="add">PDF<input type="file" id="cpdf" accept="application/pdf,.pdf" ></label>
+<label class="add">عکس<input type="file" id="cimg" accept="image/*" multiple></label>
+<label class="add">ویدیو<input type="file" id="cvid" accept="video/*" ></label>
+</div>
+<label id="qrow">کیفیت: <b id="qv"></b><input type="range" id="qual" min="20" max="90" step="5" value="60"><small>چپ: حجم کمتر · راست: کیفیت بهتر</small></label>
 <p id="pmsg">برای برگشت، صفحه رو به چپ بکش.</p>
 <ul id="plist"></ul>
 <button id="make" class="go" hidden>ساخت PDF</button>
@@ -332,7 +352,10 @@ addEventListener('pointerdown',e=>{
 /* images to PDF, PDF to images: everything stays on the phone */
 let pics=[],out=[];
 const say=t=>$('pmsg').textContent=t;
-const toJpeg=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/jpeg',.9));
+const quality=()=>$('qual').value/100;
+const toJpeg=(c,q=quality())=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/jpeg',q));
+const mb=n=>n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
+let job=null,busy=false;
 function showList(files,editable){
  for(const x of $('plist').querySelectorAll('img'))URL.revokeObjectURL(x.src);
  $('plist').replaceChildren(...files.map((f,n)=>{
@@ -342,10 +365,19 @@ function showList(files,editable){
    const b=document.createElement('button');b.textContent=txt;b.setAttribute('aria-label',label);b.onclick=()=>{fn();refresh()};li.append(b)}
   return li}));
 }
-function refresh(){out=[];$('share').hidden=true;$('make').hidden=!pics.length;showList(pics,true)}
-$('imgs').onchange=e=>{pics.push(...e.target.files);e.target.value='';refresh();say(pics.length+' عکس انتخاب شده. ترتیب رو تنظیم کن.')};
+function reset(){pics=[];out=[];job=null;$('share').hidden=$('make').hidden=true;showList([],false)}
+function ready(label,run){job=run;out=[];$('share').hidden=true;$('make').textContent=label;$('make').hidden=false}
+function done(files,text){out=files;$('share').hidden=false;say(text+' «ذخیره / اشتراک» رو بزن.')}
+function refresh(){showList(pics,true);if(pics.length)ready('ساخت PDF',async()=>{const f=await buildPdf(pics);done([f],'PDF آماده‌ست ('+mb(f.size)+').')});else reset()}
+$('imgs').onchange=e=>{if(busy)return;pics.push(...e.target.files);e.target.value='';refresh();say(pics.length+' عکس انتخاب شده. ترتیب و کیفیت رو تنظیم کن.')};
 async function loadImg(f){const u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}finally{URL.revokeObjectURL(u)}return im}
-async function buildPdf(files){
+async function drawn(f){
+ const q=quality(),im=await loadImg(f),r=Math.min(1,(900+q*1800)/Math.max(im.naturalWidth,im.naturalHeight));
+ const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*r);c.height=Math.round(im.naturalHeight*r);
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);return c;
+}
+const buildPagesPdf=files=>buildPdf(files,true);
+async function buildPdf(files,asIs){
  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
  const put=x=>{const b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.byteLength??b.size};
  const obj=(n,...body)=>{offs[n]=len;put(n+' 0 obj\n');body.forEach(put);put('\nendobj\n')};
@@ -353,10 +385,10 @@ async function buildPdf(files){
  const kids=files.map((f,k)=>(3+k*3)+' 0 R').join(' ');
  obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids['+kids+']/Count '+files.length+'>>');
  for(let k=0;k<files.length;k++){
-  const im=await loadImg(files[k]),r=Math.min(1,2200/Math.max(im.naturalWidth,im.naturalHeight));
-  const c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*r);c.height=Math.round(im.naturalHeight*r);
-  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
-  const jpg=await toJpeg(c),p=3+k*3,W=595,H=Math.round(595*c.height/c.width),draw='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  let c,jpg;
+  if(asIs){const im=await loadImg(files[k]);c={width:im.naturalWidth,height:im.naturalHeight};jpg=files[k]}
+  else{c=await drawn(files[k]);jpg=await toJpeg(c)}
+  const p=3+k*3,W=595,H=Math.round(595*c.height/c.width),draw='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
   obj(p,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I '+(p+2)+' 0 R>>>>/Contents '+(p+1)+' 0 R>>');
   obj(p+1,'<</Length '+draw.length+'>>stream\n'+draw+'\nendstream');
   obj(p+2,'<</Type/XObject/Subtype/Image/Width '+c.width+'/Height '+c.height+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.size+'>>stream\n',jpg,'\nendstream');
@@ -366,34 +398,101 @@ async function buildPdf(files){
  put('trailer\n<</Size '+n+'/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
  return new File(parts,'ARCA.pdf',{type:'application/pdf'});
 }
-$('make').onclick=async()=>{
- say('در حال ساخت…');$('make').disabled=true;
- try{out=[await buildPdf(pics)];$('share').hidden=false;say('PDF آماده‌ست. «ذخیره / اشتراک» رو بزن.')}catch(e){say('ساخته نشد. عکس‌های کمتری انتخاب کن.')}
- $('make').disabled=false;
-};
 const LIB='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const script=u=>new Promise((ok,no)=>{const t=document.createElement('script');t.src=u;t.crossOrigin='anonymous';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
 let lib;
 const pdfLib=()=>lib||(lib=script(LIB+'pdf.worker.min.js').then(()=>script(LIB+'pdf.min.js')).catch(e=>{lib=null;throw e}));
-$('pdfin').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;
- pics=[];refresh();say('در حال تبدیل…');
- try{await pdfLib()}catch(x){say('بار اول برای این بخش اینترنت لازمه.');return}
- try{
-  const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
-  const total=Math.min(doc.numPages,30),made=[],base=f.name.replace(/\.pdf$/i,'');
-  for(let n=1;n<=total;n++){
-   say('صفحه '+n+' از '+total);
-   const page=await doc.getPage(n),v1=page.getViewport({scale:1}),v=page.getViewport({scale:Math.min(2.5,2000/Math.max(v1.width,v1.height))});
-   const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
-   await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
-   made.push(new File([await toJpeg(c)],base+' '+n+'.jpg',{type:'image/jpeg'}));
-   c.width=c.height=0;
+async function openPdf(f){await pdfLib();return pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise}
+async function pages(doc,side,q,base){
+ const made=[];
+ for(let n=1;n<=doc.numPages;n++){
+  say('صفحه '+n+' از '+doc.numPages);
+  const page=await doc.getPage(n),v1=page.getViewport({scale:1}),v=page.getViewport({scale:side/Math.max(v1.width,v1.height)});
+  const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+  await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+  made.push(new File([await toJpeg(c,q)],base+' '+n+'.jpg',{type:'image/jpeg'}));
+  c.width=c.height=0;
+ }
+ return made;
+}
+function pick(id,fn){$(id).onchange=e=>{if(busy)return;const files=[...e.target.files];e.target.value='';if(files.length){reset();fn(files)}}}
+pick('pdfin',([f])=>{
+ say(f.name+' انتخاب شد.');
+ ready('تبدیل به عکس',async()=>{
+  const doc=await openPdf(f);if(doc.numPages>40){say('بیشتر از ۴۰ صفحه‌ست؛ اول تقسیمش کن.');return}
+  const made=await pages(doc,2000,.92,f.name.replace(/\.pdf$/i,''));showList(made,false);done(made,'عکس‌ها آماده‌ان.');
+ });
+});
+pick('cpdf',([f])=>{
+ say(f.name+' — '+mb(f.size)+'. توجه: متن‌ها عکس می‌شن و دیگه قابل کپی نیستن.');
+ ready('کم کردن حجم PDF',async()=>{
+  const doc=await openPdf(f);if(doc.numPages>40){say('بیشتر از ۴۰ صفحه‌ست؛ اول تقسیمش کن.');return}
+  const q=quality(),made=await pages(doc,700+q*1600,q,'p'),pdf=await buildPagesPdf(made);
+  if(pdf.size>=f.size){say('حجمش کمتر نشد ('+mb(pdf.size)+'). کیفیت رو پایین‌تر بذار.');return}
+  done([pdf],mb(f.size)+' شد '+mb(pdf.size)+'.');
+ });
+});
+pick('cimg',files=>{
+ showList(files,false);say(files.length+' عکس — '+mb(files.reduce((t,f)=>t+f.size,0)));
+ ready('کم کردن حجم عکس',async()=>{
+  const made=[];let before=0,after=0;
+  for(const f of files){
+   const c=await drawn(f),j=await toJpeg(c),keep=j.size>=f.size;
+   const r=keep?f:new File([j],f.name.replace(/\.[^.]+$/,'')+' small.jpg',{type:'image/jpeg'});
+   made.push(r);before+=f.size;after+=r.size;
   }
-  out=made;showList(out,false);$('share').hidden=false;
-  say(doc.numPages>30?'فقط ۳۰ صفحه اول تبدیل شد.':'عکس‌ها آماده‌ان. «ذخیره / اشتراک» رو بزن.');
- }catch(x){say('این PDF تبدیل نشد (شاید رمز داره).')}
+  showList(made,false);done(made,mb(before)+' شد '+mb(after)+'.');
+ });
+});
+pick('cvid',([f])=>{
+ say(f.name+' — '+mb(f.size)+'. به اندازه‌ی طول ویدیو زمان می‌بره؛ از برنامه بیرون نرو.');
+ ready('کم کردن حجم ویدیو',()=>shrinkVideo(f));
+});
+/* re-records the video in real time at a lower size and bitrate */
+function shrinkVideo(f){
+ const type=window.MediaRecorder&&['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ if(!type||!HTMLCanvasElement.prototype.captureStream){say('این گوشی کم کردن حجم ویدیو رو پشتیبانی نمی‌کنه.');return Promise.resolve()}
+ a.pause();
+ /* created inside the tap, so iPhone lets it run */
+ const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();ac.resume();
+ const v=document.createElement('video');v.id='work';v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(f);document.body.append(v);
+ const dest=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(dest);
+ const q=quality(),c=document.createElement('canvas'),g=c.getContext('2d');
+ return new Promise(ok=>{
+  let rec,raf,failed='',over=false;const chunks=[];
+  const end=()=>{if(over)return;over=true;cancelAnimationFrame(raf);document.removeEventListener('visibilitychange',hide);v.pause();URL.revokeObjectURL(v.src);v.remove();ac.close();ok()};
+  const fail=t=>{failed=t;if(rec&&rec.state!=='inactive')rec.stop();else{say(t);end()}};
+  const hide=()=>{if(document.hidden)fail('چون از برنامه بیرون رفتی متوقف شد. دوباره امتحان کن.')};
+  document.addEventListener('visibilitychange',hide);
+  v.onerror=()=>fail('این ویدیو باز نشد.');
+  v.onended=()=>rec&&rec.state!=='inactive'&&rec.stop();
+  v.onloadedmetadata=async()=>{
+   const side=q>=.7?1280:q>=.45?960:640,r=Math.min(1,side/Math.max(v.videoWidth,v.videoHeight));
+   c.width=Math.round(v.videoWidth*r/2)*2;c.height=Math.round(v.videoHeight*r/2)*2;
+   let rate=300000+q*3500000;if(isFinite(v.duration))rate=Math.min(rate,f.size*8/v.duration*.75);
+   const stream=c.captureStream(30);dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+   try{rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:Math.round(rate),audioBitsPerSecond:96000})}catch(e){return fail('ضبط شروع نشد.')}
+   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+   rec.onstop=()=>{
+    if(failed)say(failed);
+    else{
+     const out2=new File(chunks,f.name.replace(/\.[^.]+$/,'')+' small.'+(type==='video/mp4'?'mp4':'webm'),{type});
+     if(!out2.size||out2.size>=f.size)say('حجمش کمتر نشد. کیفیت رو پایین‌تر بذار.');else done([out2],mb(f.size)+' شد '+mb(out2.size)+'.');
+    }
+    end();
+   };
+   const draw=()=>{g.drawImage(v,0,0,c.width,c.height);if(isFinite(v.duration))say('در حال فشرده‌سازی… '+Math.round(v.currentTime/v.duration*100)+'٪');raf=requestAnimationFrame(draw)};
+   try{await v.play();rec.start(1000);draw()}catch(e){fail('پخش ویدیو شروع نشد. دوباره دکمه رو بزن.')}
+  };
+ });
+}
+$('make').onclick=async()=>{
+ if(!job||busy)return;busy=true;$('make').disabled=true;say('در حال انجام…');
+ try{await job()}catch(e){say('انجام نشد. اگه بخش PDF بود، بار اول اینترنت لازمه؛ فایل رمزدار هم باز نمی‌شه.')}
+ busy=false;$('make').disabled=false;
 };
+$('qual').oninput=()=>{fill($('qual'));$('qv').textContent=$('qual').value+'٪';out=[];$('share').hidden=true};
+$('qual').oninput();
 $('share').onclick=async()=>{
  if(navigator.canShare&&navigator.canShare({files:out})){try{await navigator.share({files:out})}catch(e){if(e.name!=='AbortError')say('اشتراک نشد.')}return}
  for(const f of out){const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click()}
