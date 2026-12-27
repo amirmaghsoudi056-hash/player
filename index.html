@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>پلیر من</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="پلیر من">
+<style>
+/* layout: one column, now-playing card on top, song list below */
+:root{--bg:#eef0f7;--card:#fff;--fg:#171a2b;--muted:#656a85;--accent:#4b3fd6;--line:#dde0ee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10111c;--card:#1b1d2e;--fg:#eef0fb;--muted:#9a9fbd;--accent:#9d93ff;--line:#2c2f46;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10111c;--card:#1b1d2e;--fg:#eef0fb;--muted:#9a9fbd;--accent:#9d93ff;--line:#2c2f46;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:Vazirmatn,system-ui,sans-serif;direction:rtl}
+main{max-width:420px;margin:auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.card{background:var(--card);border-radius:28px;padding:20px;text-align:center}
+.disc{width:min(62%,220px);aspect-ratio:1;margin:auto;border-radius:50%;background:radial-gradient(circle,var(--card) 0 6%,var(--accent) 7% 30%,transparent 31%),repeating-radial-gradient(circle,#15162a 0 3px,#282a45 4px 5px)}
+.playing .disc{animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.playing .disc{animation:none}}
+h1{font-size:18px;margin:16px 0 8px;overflow-wrap:anywhere}
+input[type=range]{width:100%;accent-color:var(--accent);direction:ltr}
+.times,.ctl{display:flex;justify-content:space-between;direction:ltr;align-items:center}
+.times{color:var(--muted);font-variant-numeric:tabular-nums}
+.ctl{justify-content:center;gap:14px;margin-top:8px}
+button,label.add{font:inherit;border:0;background:none;color:var(--fg);cursor:pointer;min-width:44px;min-height:44px}
+button:focus-visible{outline:2px solid var(--accent)}
+.ctl svg{width:28px;height:28px;fill:currentColor;vertical-align:middle}
+#play{background:var(--accent);color:var(--card);width:68px;height:68px;border-radius:50%}
+.opt{font-size:13px;color:var(--muted)}.opt[aria-pressed=true]{color:var(--accent);font-weight:700}
+label.add{display:block;margin:14px 0;padding:12px;border-radius:16px;background:var(--accent);color:var(--card);text-align:center;font-weight:700;position:relative}
+label.add input{position:absolute;inset:0;opacity:0;width:100%}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+li .s{flex:1;min-width:0;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+li.on .s{color:var(--accent);font-weight:700}
+p{color:var(--muted);text-align:center}
+</style>
+<style>body{margin:0;min-height:100vh;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom)}[hidden]{display:none}</style>
+</head>
+<body>
+<main>
+<section class="card" id="card">
+<div class="disc" aria-hidden="true"></div>
+<h1 id="title">هنوز آهنگی نیست</h1>
+<input type="range" id="seek" min="0" max="1000" value="0" aria-label="موقعیت آهنگ">
+<div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+<div class="ctl">
+<button class="opt" id="shuf" aria-pressed="false">تصادفی</button>
+<button id="prev" aria-label="قبلی"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+<button id="play" aria-label="پخش"></button>
+<button id="next" aria-label="بعدی"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+<button class="opt" id="rep" aria-pressed="false">تکرار</button>
+</div>
+</section>
+<label class="add">افزودن آهنگ<input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac" multiple></label>
+<p id="msg">آهنگ‌ها را از برنامه Files انتخاب کن.</p>
+<ul id="list"></ul>
+</main>
+<audio id="a" playsinline></audio>
+<script>
+const $=id=>document.getElementById(id),a=$('a');
+let songs=[],i=-1,url,db;
+const icon=p=>`<svg viewBox="0 0 24 24"><path d="${p?'M7 5h4v14H7zM13 5h4v14h-4z':'M7 4l13 8-13 8z'}"/></svg>`;
+$('play').innerHTML=icon(false);
+const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'0:00';
+function open(){return new Promise((ok,no)=>{const r=indexedDB.open('player',1);r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>ok(r.result);r.onerror=no})}
+const store=m=>db.transaction('s',m).objectStore('s');
+function render(){
+ $('list').replaceChildren(...songs.map((s,n)=>{
+  const li=document.createElement('li');if(n===i)li.className='on';
+  const b=document.createElement('button');b.className='s';b.textContent=s.name;b.dir='auto';b.onclick=()=>load(n,true);
+  const d=document.createElement('button');d.textContent='✕';d.setAttribute('aria-label','حذف '+s.name);d.onclick=()=>remove(n);
+  li.append(b,d);return li}));
+ if(i<0)$('title').textContent=songs.length?'یک آهنگ انتخاب کن':'هنوز آهنگی نیست';
+}
+function load(n,go){
+ if(!songs.length)return;
+ i=(n+songs.length)%songs.length;
+ if(url)URL.revokeObjectURL(url);
+ url=URL.createObjectURL(songs[i].blob);a.src=url;$('title').textContent=songs[i].name;
+ if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:songs[i].name});
+ render();if(go)a.play().catch(()=>$('msg').textContent='برای شروع، دکمه پخش را بزن.');
+}
+function remove(n){
+ try{if(db&&songs[n].id)store('readwrite').delete(songs[n].id)}catch(e){}
+ songs.splice(n,1);
+ if(n===i){a.pause();a.removeAttribute('src');a.load();i=-1;$('seek').value=0;$('cur').textContent=$('dur').textContent='0:00'}else if(n<i)i--;
+ render();
+}
+function step(d){
+ if(!songs.length)return;
+ let n=i+d;
+ if($('shuf').getAttribute('aria-pressed')==='true'&&songs.length>1){do n=Math.floor(Math.random()*songs.length);while(n===i)}
+ load(n,true);
+}
+$('play').onclick=()=>{if(!songs.length){$('msg').textContent='اول آهنگ اضافه کن.';return}if(i<0)load(0,true);else a.paused?a.play():a.pause()};
+$('next').onclick=()=>step(1);
+$('prev').onclick=()=>a.currentTime>3?a.currentTime=0:step(-1);
+for(const id of['shuf','rep'])$(id).onclick=e=>{const b=e.currentTarget;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');a.loop=$('rep').getAttribute('aria-pressed')==='true'};
+a.onplay=()=>{$('play').innerHTML=icon(true);$('card').classList.add('playing')};
+a.onpause=()=>{$('play').innerHTML=icon(false);$('card').classList.remove('playing')};
+a.onended=()=>step(1);
+a.ontimeupdate=()=>{$('cur').textContent=fmt(a.currentTime);$('dur').textContent=fmt(a.duration);if(a.duration)$('seek').value=a.currentTime/a.duration*1000};
+a.onerror=()=>{if(a.getAttribute('src'))$('msg').textContent='این فایل پخش نشد.'};
+$('seek').oninput=e=>{if(a.duration)a.currentTime=e.target.value/1000*a.duration};
+$('file').onchange=async e=>{
+ for(const f of e.target.files){
+  const s={name:f.name.replace(/\.[^.]+$/,''),blob:f};
+  try{s.id=await new Promise((ok,no)=>{const r=store('readwrite').add({...s});r.onsuccess=()=>ok(r.result);r.onerror=no})}
+  catch(x){$('msg').textContent='ذخیره نشد؛ با بستن صفحه آهنگ پاک می‌شود.'}
+  songs.push(s);
+ }
+ e.target.value='';render();
+};
+if('mediaSession'in navigator)for(const[k,f]of[['play',()=>a.play()],['pause',()=>a.pause()],['nexttrack',()=>step(1)],['previoustrack',()=>step(-1)]])try{navigator.mediaSession.setActionHandler(k,f)}catch(e){}
+(async()=>{try{db=await open();store('readonly').getAll().onsuccess=e=>{songs=e.target.result.concat(songs.filter(s=>!s.id));render()}}catch(e){}render()})();
+</script>
+<script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();</script>
+</body>
+</html>
