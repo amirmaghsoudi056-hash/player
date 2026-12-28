@@ -197,13 +197,24 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 :root[data-theme=aurora] :is(#stage,.bg){animation:hue 16s linear infinite}
 :root[data-theme=aurora] body::before,:root[data-theme=aurora] body::after{animation:orb 8s ease-in-out infinite alternate,hue 7s linear infinite}
 @keyframes hue{to{filter:hue-rotate(360deg)}}
-.themes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.themes button{height:76px;border-radius:18px;font-weight:700;text-shadow:0 1px 6px #000c;background-size:250% 250%;animation:flow 4s ease-in-out infinite alternate;border:2px solid transparent}
-.themes button[aria-pressed=true]{border-color:#fff}
-.themes button[aria-pressed=true]::after{content:"✓";margin-inline-start:8px}
+.themes{display:grid;grid-template-columns:repeat(5,1fr);gap:12px 4px}
+.sheet .themes button{flex-direction:column;justify-content:flex-start;gap:5px;min-height:0;font-size:11px;white-space:nowrap;color:#c5cede}
+.themes i{width:42px;height:42px;border-radius:50%;border:2px solid #ffffff2a;background-size:250% 250%;animation:flow 4s ease-in-out infinite alternate}
+.themes button[aria-pressed=true]{color:#fff;font-weight:700}
+.themes button[aria-pressed=true] i{border-color:#fff;box-shadow:0 0 0 3px #ffffff40}
 @keyframes flow{from{background-position:0 0}to{background-position:100% 100%}}
 #sTheme h2{text-align:center;font-size:19px;margin-bottom:14px}
-@media (prefers-reduced-motion:reduce){body::before,body::after,:root[data-theme=aurora] :is(#stage,.bg),.themes button{animation:none!important}}
+:root[data-theme=classic]{--acc:#e6d3a3;--deep:#000000;--mid:#8d8266;--btn:#4a432f;--ink:#000000;--bg:#000000;--panel:#0e0e0e;--hue:0deg}
+:root[data-theme=matte]{--acc:#b9c6ae;--deep:#1c1d20;--mid:#6d7568;--btn:#454c40;--ink:#1c1d20;--bg:#151619;--panel:#1f2023;--hue:0deg}
+:root:is([data-theme=classic],[data-theme=matte]) body::before,:root:is([data-theme=classic],[data-theme=matte]) body::after,:root:is([data-theme=classic],[data-theme=matte]) .bg{display:none}
+:root:is([data-theme=classic],[data-theme=matte]) :is(#stage>img,#sTxt .logo img){filter:grayscale(1) brightness(1.6) contrast(1.5);mix-blend-mode:lighten}
+:root:is([data-theme=classic],[data-theme=matte]) :is(.ring,#play,.dial){box-shadow:none;animation:none}
+:root:is([data-theme=classic],[data-theme=matte]) .ring::before,:root:is([data-theme=classic],[data-theme=matte]) .ring::after{display:none}
+:root:is([data-theme=classic],[data-theme=matte]) .arcs path{filter:grayscale(1)}
+:root:is([data-theme=classic],[data-theme=matte]) .dial #arc{stroke:var(--acc)}
+:root:is([data-theme=classic],[data-theme=matte]) input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--acc) var(--p),#33353a var(--p))}
+:root:is([data-theme=classic],[data-theme=matte]) .opt[aria-pressed=true]{background:#ffffff1f;border-radius:50%;filter:none}
+@media (prefers-reduced-motion:reduce){body::before,body::after,:root[data-theme=aurora] :is(#stage,.bg),.themes i{animation:none!important}}
 </style>
 </head>
 <body>
@@ -281,7 +292,7 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 <p id="tnote"></p>
 </div>
 </div>
-<div class="sheet" id="sTheme" hidden><h2>رنگ برنامه</h2><div class="themes"><button data-t="arca" style="background-image:linear-gradient(135deg,#03152e,#1672e6,#4aa3ff,#0d4a96)">آبی آرکا</button><button data-t="galaxy" style="background-image:linear-gradient(135deg,#14052e,#7a3cf0,#b085ff,#4a1d96)">کهکشان بنفش</button><button data-t="emerald" style="background-image:linear-gradient(135deg,#022318,#0fae72,#3fe0a0,#0a6b4a)">زمرد</button><button data-t="fire" style="background-image:linear-gradient(135deg,#2b0509,#e62e3d,#ff6b6b,#8f1824)">آتش سرخ</button><button data-t="gold" style="background-image:linear-gradient(135deg,#271a00,#d99100,#ffc44d,#7a5300)">طلای شب</button><button data-t="neon" style="background-image:linear-gradient(135deg,#2a0523,#e01ea8,#ff5fd2,#8a1670)">نئون صورتی</button><button data-t="ocean" style="background-image:linear-gradient(135deg,#02222b,#00a8cc,#3fe3ff,#066a80)">اقیانوس</button><button data-t="aurora" style="background-image:linear-gradient(135deg,#6a5cff,#4affd2,#ff5fd2,#ffc44d,#3fe3ff)">شفق متحرک</button></div></div>
+<div class="sheet" id="sTheme" hidden><h2>رنگ برنامه</h2><div class="themes"><button data-t="arca"><i style="background-image:linear-gradient(135deg,#03152e,#1672e6,#4aa3ff,#0d4a96)"></i>آبی</button><button data-t="galaxy"><i style="background-image:linear-gradient(135deg,#14052e,#7a3cf0,#b085ff,#4a1d96)"></i>بنفش</button><button data-t="emerald"><i style="background-image:linear-gradient(135deg,#022318,#0fae72,#3fe0a0,#0a6b4a)"></i>زمرد</button><button data-t="fire"><i style="background-image:linear-gradient(135deg,#2b0509,#e62e3d,#ff6b6b,#8f1824)"></i>سرخ</button><button data-t="gold"><i style="background-image:linear-gradient(135deg,#271a00,#d99100,#ffc44d,#7a5300)"></i>طلایی</button><button data-t="neon"><i style="background-image:linear-gradient(135deg,#2a0523,#e01ea8,#ff5fd2,#8a1670)"></i>صورتی</button><button data-t="ocean"><i style="background-image:linear-gradient(135deg,#02222b,#00a8cc,#3fe3ff,#066a80)"></i>اقیانوس</button><button data-t="aurora"><i style="background-image:linear-gradient(135deg,#6a5cff,#4affd2,#ff5fd2,#ffc44d,#3fe3ff)"></i>شفق</button><button data-t="classic"><i style="background:linear-gradient(135deg,#000 55%,#e6d3a3)"></i>کلاسیک</button><button data-t="matte"><i style="background:#2a2c30"></i>مات</button></div></div>
 <audio id="a" playsinline></audio>
 <script>
 const $=id=>document.getElementById(id),a=$('a');
