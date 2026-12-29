@@ -230,20 +230,40 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 </style>
 <style>
 #date{cursor:pointer}
-#sCal{max-height:88%}
-.calhead{display:flex;align-items:center;direction:rtl;margin-bottom:12px}
-.calhead h2{flex:1;text-align:center;font-size:20px}
-.sheet .calhead button{width:48px;font-size:28px;border-radius:14px;background:#ffffff10}
-.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
-.calgrid b{font-size:13px;color:#97a3b8;padding-block:4px}
-.sheet .calgrid button{width:100%;min-height:44px;border-radius:12px;flex-direction:column;line-height:1.15;font-size:17px}
-.calgrid button small{font-size:10px;color:#97a3b8;direction:ltr}
-.calgrid .fri{color:#ff7b7b}
-.sheet .calgrid button[aria-pressed=true]{background:#ffffff1f}
-.sheet .calgrid button.now{background:var(--btn);color:#fff;font-weight:700}
-.now small{color:#fff}
-#calinfo{white-space:pre-line;text-align:center;margin:14px 0 8px;font-size:15px;line-height:1.8}
-.sheet #caltoday{border-radius:14px;background:#ffffff10}
+.sheet#sCal{height:100%;max-height:100%;border:0;border-radius:0;background:#020a16;color:#edf4ff;padding:calc(16px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+#sCal button{min-height:0;touch-action:manipulation}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:22px;direction:rtl}
+.clogo{font-size:23px;font-weight:800;letter-spacing:2px;color:#4aa3ff}
+.csub{font-size:11px;color:#8da7c5;margin-top:5px;direction:ltr}
+.conline{color:#3ddc84;font-size:12px;margin-inline-start:auto;direction:ltr}
+#sCal #calclose{width:40px;height:38px;border-radius:10px;background:#142c47}
+.cmenu{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:15px}
+#sCal .cmenu button{border:1px solid #1e3d5d;background:#0b1c30;color:#a9c5e3;padding:13px 3px;border-radius:11px;font-size:13px}
+#sCal .cmenu button[aria-pressed=true]{background:#164a78;color:#fff;border-color:#4aa3ff}
+.ccard{background:#09182b;border:1px solid #183451;border-radius:17px;padding:17px;margin-bottom:15px}
+.cbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+.cbar b{font-size:19px}
+#sCal .cbar button{width:40px;height:38px;border-radius:10px;background:#142c47;color:#4aa3ff;font-size:22px}
+.cweek,.cdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.cweek{margin-bottom:12px;color:#7295b9;font-size:11px}
+.cdays{gap:6px}
+#sCal .cdays button{width:100%;height:43px;border-radius:11px;background:#10243a;font-size:14px;border:1px solid transparent}
+#sCal .cdays button.now{border-color:#3ddc84;color:#3ddc84}
+#sCal .cdays button[aria-pressed=true]{background:#2876bf;color:#fff}
+#sCal .cbtn{width:100%;padding:13px;border-radius:11px;background:#2876bf;color:#fff;font-size:14px;font-weight:700;margin-top:10px}
+#sCal .cbtn.alt{background:#142c47;color:#9bcaff}
+.ctitle{color:#4aa3ff;font-size:13px;font-weight:700;margin:18px 0 10px}
+.ccard>.ctitle:first-child{margin-top:0}
+.cbig{font-size:25px;font-weight:700;margin-bottom:8px}
+.cmuted{color:#92a8c1;font-size:12px;line-height:2}
+.cquote{font-size:15px;line-height:2}
+#sCal textarea,#sCal input{width:100%;background:#020e1c;border:1px solid #24415e;border-radius:11px;color:#fff;padding:13px;font:inherit;font-size:16px;-webkit-user-select:text;user-select:text}
+#sCal textarea{min-height:110px;resize:vertical}
+#sCal input{margin-top:10px;direction:ltr;text-align:center}
+.cresult{margin-top:15px;padding:14px;background:#10243a;border-radius:12px;font-size:13px;line-height:2.3;color:#dceaff}
+.cage{font-size:23px;font-weight:700;color:#3ddc84}
+#cerr{color:#ff8f8f;font-size:13px;margin-top:10px;text-align:center}
+.cfoot{text-align:center;color:#526b86;font-size:10px;margin-top:30px;direction:ltr}
 </style>
 </head>
 <body>
@@ -325,9 +345,34 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 </div>
 <div class="sheet" id="sTheme" hidden><h2>رنگ برنامه</h2><div class="themes"><button data-t="arca"><i style="background-image:linear-gradient(135deg,#03152e,#1672e6,#4aa3ff,#0d4a96)"></i>آبی</button><button data-t="galaxy"><i style="background-image:linear-gradient(135deg,#14052e,#7a3cf0,#b085ff,#4a1d96)"></i>بنفش</button><button data-t="emerald"><i style="background-image:linear-gradient(135deg,#022318,#0fae72,#3fe0a0,#0a6b4a)"></i>زمرد</button><button data-t="fire"><i style="background-image:linear-gradient(135deg,#2b0509,#e62e3d,#ff6b6b,#8f1824)"></i>سرخ</button><button data-t="gold"><i style="background-image:linear-gradient(135deg,#271a00,#d99100,#ffc44d,#7a5300)"></i>طلایی</button><button data-t="neon"><i style="background-image:linear-gradient(135deg,#2a0523,#e01ea8,#ff5fd2,#8a1670)"></i>صورتی</button><button data-t="ocean"><i style="background-image:linear-gradient(135deg,#02222b,#00a8cc,#3fe3ff,#066a80)"></i>اقیانوس</button><button data-t="aurora"><i style="background-image:linear-gradient(135deg,#6a5cff,#4affd2,#ff5fd2,#ffc44d,#3fe3ff)"></i>شفق</button><button data-t="classic"><i style="background:linear-gradient(135deg,#000 55%,#e6d3a3)"></i>کلاسیک</button><button data-t="matte"><i style="background:#2a2c30"></i>مات</button></div><label id="logoopt"><span>لوگوی آرکا روی دایره<br><small class="dim">تیک رو بردار تا کاور آهنگ بیاد</small></span><input type="checkbox" id="uselogo" checked></label></div>
 <div class="sheet" id="sCal" hidden>
-<div class="calhead"><button id="calprev" aria-label="ماه قبل">‹</button><h2 id="caltitle"></h2><button id="calnext" aria-label="ماه بعد">›</button></div>
-<div class="calgrid" id="calgrid"></div>
-<p id="calinfo"></p><button id="caltoday">برو به امروز</button>
+<div class="chead"><div><div class="clogo">ARCA</div><div class="csub">DAILY INTELLIGENCE CALENDAR</div></div><div class="conline">● SYSTEM ONLINE</div><button id="calclose" aria-label="بستن">✕</button></div>
+<div class="cmenu"><button data-p="calpage" aria-pressed="true">تقویم</button><button data-p="toolpage" aria-pressed="false">ابزار تاریخ</button></div>
+<div id="calpage">
+<div class="ccard">
+<div class="cbar"><button id="calprev" aria-label="ماه قبل">‹</button><b id="caltitle"></b><button id="calnext" aria-label="ماه بعد">›</button></div>
+<div class="cweek"><span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span>ج</span></div>
+<div class="cdays" id="calgrid"></div>
+<button class="cbtn alt" id="caltoday">بازگشت به امروز</button>
+</div>
+<div class="ccard">
+<div class="ctitle">اطلاعات روز انتخاب‌شده</div><div class="cbig" id="seldate"></div><div class="cmuted" id="selweek"></div>
+<div class="ctitle">جمله امروز</div><div class="cquote" id="cquote"></div><div class="cmuted" id="cauthor"></div>
+<div class="ctitle">دانش روز</div><div class="cquote" id="cscience"></div>
+<div class="ctitle">یادداشت شخصی</div><textarea id="cnote" dir="auto" placeholder="یادداشت‌های این روز را بنویس..." aria-label="یادداشت"></textarea>
+<button class="cbtn" id="csave">ذخیره یادداشت</button>
+</div>
+</div>
+<div id="toolpage" hidden>
+<div class="ccard">
+<div class="ctitle">ARCA DATE &amp; AGE SYSTEM</div><div class="cbig">تبدیل تاریخ و محاسبه سن</div>
+<div class="cmuted">تاریخ تولد شمسی را فقط یک بار وارد کن. فقط اعداد را بنویس؛ جداکننده‌ها خودکار اضافه می‌شوند.</div>
+<input id="cbirth" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="مثلاً ۱۳۸۴۰۵۲۷" aria-label="تاریخ تولد">
+<button class="cbtn" id="ccalc">تبدیل تاریخ و محاسبه سن</button>
+<p id="cerr"></p>
+<div class="cresult" id="cresult" hidden></div>
+</div>
+</div>
+<div class="cfoot">ARCA TECHNOLOGY GROUP · CALENDAR 3.3</div>
 </div>
 <audio id="a" playsinline></audio>
 <script>
@@ -878,45 +923,164 @@ function showDate(){
  }catch(e){$('date').hidden=true}
 }
 showDate();setInterval(showDate,60000);
-/* month calendar, opened by tapping the date circle. Weeks start on Saturday */
-let calFirst,calPick;
-function calendar(){
- const cal=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'});
- const read=d=>Object.fromEntries(cal.formatToParts(d).map(p=>[p.type,parseInt(p.value,10)]));
- const move=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
- const fa=n=>n.toLocaleString('fa-IR',{useGrouping:false});
- const names=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
- const week=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'];
- const today=new Date();today.setHours(12,0,0,0);
- calFirst=move(calFirst||today,1-read(calFirst||today).day);
- const t=read(calFirst),col=d=>(d.getDay()+1)%7;
- $('caltitle').textContent=names[t.month-1]+' '+fa(t.year);
- const cells=['ش','ی','د','س','چ','پ','ج'].map(x=>{const b=document.createElement('b');b.textContent=x;return b});
- for(let k=0;k<col(calFirst);k++)cells.push(document.createElement('span'));
- const info=d=>{const p=read(d);$('calinfo').textContent=week[col(d)]+' '+fa(p.day)+' '+names[p.month-1]+' '+fa(p.year)+'\n\u2066'+d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'\u2069'};
- let chosen=null;
- for(let d=calFirst;read(d).month===t.month;d=move(d,1)){
-  const b=document.createElement('button'),n=document.createElement('small'),day=d;
-  b.textContent=fa(read(d).day);n.textContent=d.getDate();b.append(n);
-  if(col(d)===6)b.className='fri';
-  if(+d===+today)b.classList.add('now');
-  if(+d===+calPick){b.setAttribute('aria-pressed','true');chosen=d}
-  b.onclick=()=>{calPick=day;calendar()};
-  cells.push(b);
+/* ARCA calendar: daily quote, science fact, notes, date converter and age. Weeks start on Saturday */
+(()=>{
+const QUOTES=[
+["نبوغ یعنی ۹۹٪ عرق ریختن","ادیسون"],
+["آینده مال من است","تسلا"],
+["تنهایی، راز اختراع است","تسلا"],
+["برای تعادل، باید حرکت کنی","اینشتین"],
+["از پرسیدن دست نکش","اینشتین"],
+["خیال مهم‌تر از دانش است","اینشتین"],
+["دنبال ارزش باش، نه موفقیت","اینشتین"],
+["روی شانه غول‌ها دورتر دیدم","نیوتن"],
+["شانس یار ذهن آماده است","پاستور"],
+["پشتکار داشته باش و خودباوری","ماری کوری"],
+["اراده قوی، سختی را کوچک می‌کند","ماکیاولی"],
+["چون جرئت نداریم، سخت است","سنکا"],
+["تا عقب بیندازی، عمر می‌گذرد","سنکا"],
+["سفر دور با یک قدم شروع می‌شود","لائوتسه"],
+["دانستن کافی نیست، عمل کن","گوته"],
+["کار خوب بهتر از حرف خوب","فرانکلین"],
+["ذهن بیکار زنگ می‌زند","داوینچی"],
+["تا نسازم، نمی‌فهمم","فاینمن"],
+["توانا بود هر که دانا بود","فردوسی"],
+["نابرده رنج گنج میسر نمی‌شود","سعدی"]
+];
+const SCIENCE=[
+"نور در خلأ با سرعت حدود ۳۰۰ هزار کیلومتر بر ثانیه حرکت می‌کند.",
+"الکترون دارای بار الکتریکی منفی است.",
+"اتم‌ها از هسته و الکترون‌ها تشکیل شده‌اند.",
+"زمین در هر ثانیه حدود ۳۰ کیلومتر در مدار خورشید حرکت می‌کند.",
+"الماس و گرافیت هر دو از اتم‌های کربن ساخته شده‌اند.",
+"صدا برای انتشار به محیط مادی نیاز دارد.",
+"میدان مغناطیسی زمین از سیاره ما محافظت می‌کند.",
+"نور خورشید حدود ۸ دقیقه و ۲۰ ثانیه تا زمین در راه است.",
+"سرعت نور از سرعت صوت بسیار بیشتر است.",
+"مغز انسان از سیگنال‌های الکتریکی و شیمیایی استفاده می‌کند.",
+"در مدار الکتریکی بسته، جریان الکتریکی برقرار می‌شود.",
+"مقاومت الکتریکی با واحد اهم اندازه‌گیری می‌شود.",
+"ترانزیستور می‌تواند به‌عنوان کلید الکترونیکی عمل کند.",
+"میدان مغناطیسی متغیر می‌تواند در رسانا ولتاژ القا کند.",
+"انرژی نه به وجود می‌آید و نه از بین می‌رود؛ تبدیل می‌شود.",
+"اتم هیدروژن ساده‌ترین اتم جدول تناوبی است.",
+"باتری انرژی شیمیایی را به انرژی الکتریکی تبدیل می‌کند.",
+"امواج رادیویی از خانواده امواج الکترومغناطیسی هستند.",
+"فوتون ذره بنیادی نور است.",
+"سیلیکون یکی از مواد اصلی ساخت تراشه‌های الکترونیکی است.",
+"ابررساناها در شرایط مشخص مقاومت الکتریکی صفر دارند.",
+"جریان متناوب جهت خود را به‌صورت دوره‌ای تغییر می‌دهد.",
+"فرکانس با واحد هرتز اندازه‌گیری می‌شود.",
+"یک کیلووات برابر با هزار وات است."
+];
+const MONTHS=[
+"فروردین","اردیبهشت","خرداد","تیر",
+"مرداد","شهریور","مهر","آبان",
+"آذر","دی","بهمن","اسفند"
+];
+const WEEK=[
+"یکشنبه","دوشنبه","سه‌شنبه",
+"چهارشنبه","پنجشنبه","جمعه","شنبه"
+];
+const EN=[
+"January","February","March","April",
+"May","June","July","August",
+"September","October","November","December"
+];
+const FAM=[
+"ژانویه","فوریه","مارس","آوریل",
+"مه","ژوئن","ژوئیه","اوت",
+"سپتامبر","اکتبر","نوامبر","دسامبر"
+];
+const fa=n=>String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const digits=v=>v.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+function jal(date){
+ const gy=date.getFullYear(),gm=date.getMonth()+1,gd=date.getDate(),before=[0,31,59,90,120,151,181,212,243,273,304,334],y2=gm>2?gy+1:gy;
+ let days=355666+365*gy+Math.floor((y2+3)/4)-Math.floor((y2+99)/100)+Math.floor((y2+399)/400)+gd+before[gm-1];
+ let y=-1595+33*Math.floor(days/12053);days%=12053;y+=4*Math.floor(days/1461);days%=1461;
+ if(days>365){y+=Math.floor((days-1)/365);days=(days-1)%365}
+ return days<186?{y,m:1+Math.floor(days/31),d:1+days%31}:{y,m:7+Math.floor((days-186)/30),d:1+(days-186)%30};
+}
+function greg(y,m,d){
+ const x=new Date(y+621,2,19,12);
+ for(let k=0;k<370;k++){const j=jal(x);if(j.y===y&&j.m===m&&j.d===d)return x;x.setDate(x.getDate()+1)}
+ return null;
+}
+const length=(y,m)=>m<7?31:m<12?30:greg(y,12,30)?30:29;
+let y,m,sel;
+let notes={};try{notes=JSON.parse(localStorage.getItem('notes'))||{}}catch(e){}
+const key=()=>y+'-'+m+'-'+sel;
+function render(){
+ const t=jal(new Date());
+ $('caltitle').textContent=MONTHS[m-1]+' '+fa(y);
+ const cells=[];
+ for(let k=(greg(y,m,1).getDay()+1)%7;k>0;k--)cells.push(document.createElement('span'));
+ for(let d=1;d<=length(y,m);d++){
+  const b=document.createElement('button');b.textContent=fa(d);
+  if(y===t.y&&m===t.m&&d===t.d)b.className='now';
+  if(d===sel)b.setAttribute('aria-pressed','true');
+  b.onclick=()=>{sel=d;render()};cells.push(b);
  }
  $('calgrid').replaceChildren(...cells);
- info(chosen||(read(today).month===t.month&&read(today).year===t.year?today:calFirst));
+ const dt=greg(y,m,sel),n=Math.floor(Date.UTC(dt.getFullYear(),dt.getMonth(),dt.getDate())/864e5),q=QUOTES[n%QUOTES.length];
+ $('seldate').textContent=fa(sel)+' '+MONTHS[m-1]+' '+fa(y);
+ $('selweek').textContent=WEEK[dt.getDay()];
+ $('cquote').textContent='«'+q[0]+'»';$('cauthor').textContent='— '+q[1];
+ $('cscience').textContent=SCIENCE[n%SCIENCE.length];
+ $('cnote').value=notes[key()]||'';$('csave').textContent='ذخیره یادداشت';
 }
-const openCalendar=()=>{calFirst=calPick=null;calendar();sheet('sCal')};
-$('date').onclick=openCalendar;$('date').setAttribute('role','button');$('date').tabIndex=0;
-$('date').onkeydown=e=>{if(e.key==='Enter')openCalendar()};
-/* jump well into the neighbouring month; calendar() snaps to its first day */
-$('calnext').onclick=()=>{calFirst.setDate(calFirst.getDate()+32);calendar()};
-$('calprev').onclick=()=>{calFirst.setDate(calFirst.getDate()-1);calendar()};
-$('caltoday').onclick=()=>{calFirst=calPick=null;calendar()};
-/* a link ending in #cal (the home screen widget) opens straight on the calendar */
-const fromLink=()=>{if(location.hash==='#cal'){history.replaceState(null,'',location.pathname);openCalendar()}};
+const today=()=>{({y,m,d:sel}=jal(new Date()));render()};
+const move=step=>{m+=step;if(m>12){m=1;y++}if(m<1){m=12;y--}sel=1;render()};
+function save(){
+ const v=$('cnote').value;if(v.trim())notes[key()]=v;else delete notes[key()];
+ try{localStorage.setItem('notes',JSON.stringify(notes));$('csave').textContent='ذخیره شد ✓'}catch(e){$('csave').textContent='ذخیره نشد'}
+}
+$('cnote').oninput=save;$('csave').onclick=save;
+$('calprev').onclick=()=>move(-1);$('calnext').onclick=()=>move(1);$('caltoday').onclick=today;
+$('calclose').onclick=closeSheets;
+for(const b of document.querySelectorAll('.cmenu button'))b.onclick=()=>{
+ for(const o of document.querySelectorAll('.cmenu button')){o.setAttribute('aria-pressed',o===b);$(o.dataset.p).hidden=o!==b}
+};
+$('cbirth').oninput=()=>{
+ let v=digits($('cbirth').value).replace(/\D/g,'').slice(0,8);
+ if(v.length>4)v=v.slice(0,4)+'/'+v.slice(4);
+ if(v.length>7)v=v.slice(0,7)+'/'+v.slice(7);
+ $('cbirth').value=v;
+};
+function age(){
+ const fail=t=>{$('cerr').textContent=t;$('cresult').hidden=true};
+ const p=digits($('cbirth').value).split('/').map(Number);
+ if(p.length!==3||!(p[0]>=1200&&p[0]<=1600&&p[1]>=1&&p[1]<=12&&p[2]>=1))return fail('تاریخ را به شکل سال/ماه/روز وارد کن');
+ const[by,bm,bd]=p,birth=p[2]<=31&&greg(by,bm,bd);
+ if(!birth)return fail('این روز در تقویم شمسی وجود ندارد');
+ const now=new Date();now.setHours(12,0,0,0);
+ if(birth>now)return fail('تاریخ تولد نمی‌تواند در آینده باشد');
+ const t=jal(now);
+ let years=t.y-by,months=t.m-bm,days=t.d-bd;
+ /* counted in Persian months */
+ if(days<0){months--;const prev=t.m===1?length(t.y-1,12):length(t.y,t.m-1);days=t.d+Math.max(0,prev-bd)}
+ if(months<0){years--;months+=12}
+ $('cerr').textContent='';
+ const line=(text,cls)=>{const e=document.createElement('div');e.textContent=text;if(cls)e.className=cls;return e};
+ $('cresult').replaceChildren(
+  line('تاریخ شمسی: '+fa(by)+'/'+fa(bm)+'/'+fa(bd)+' — '+MONTHS[bm-1]),
+  line('تاریخ میلادی: '+fa(birth.getFullYear())+'/'+fa(birth.getMonth()+1)+'/'+fa(birth.getDate())),
+  line('English month: '+EN[birth.getMonth()]),
+  line('نام فارسی ماه: '+FAM[birth.getMonth()]),
+  line(fa(years)+' سال','cage'),
+  line(fa(months)+' ماه و '+fa(days)+' روز'),
+  line('تاریخ امروز: '+fa(t.d)+' '+MONTHS[t.m-1]+' '+fa(t.y)));
+ $('cresult').hidden=false;
+}
+$('ccalc').onclick=age;
+$('cbirth').onkeydown=e=>{if(e.key==='Enter'){age();$('cbirth').blur()}};
+const open=()=>{document.querySelector('.cmenu button').click();today();sheet('sCal');$('sCal').scrollTop=0};
+$('date').onclick=open;$('date').setAttribute('role','button');$('date').tabIndex=0;
+$('date').onkeydown=e=>{if(e.key==='Enter')open()};
+/* a link ending in #cal opens straight on the calendar */
+const fromLink=()=>{if(location.hash==='#cal'){history.replaceState(null,'',location.pathname);open()}};
 addEventListener('hashchange',fromLink);fromLink();
+})();
 document.addEventListener('visibilitychange',showDate);
 </script>
 </body>
