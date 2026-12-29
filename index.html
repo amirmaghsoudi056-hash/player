@@ -336,7 +336,7 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 <text x="426" y="406" fill="#8a94a8" font-size="27" textLength="442">Innovation • Technology • Future</text>
 <path d="M195 355h95v3h-95zM566 355h95v3h-95z" fill="#2f7fd6"/></g></svg></header>
 <div class="card">
-<div class="modes"><button data-m="fa" aria-pressed="true">فینگلیش = فارسی</button><button data-m="en" aria-pressed="false">خارجی = ترجمه</button><button data-m="ku" aria-pressed="false">فینگلیش = کوردی</button></div>
+<div class="modes"><button data-m="sp" aria-pressed="true">✍️ اصلاح غلط</button><button data-m="fa" aria-pressed="false">فینگلیش = فارسی</button><button data-m="en" aria-pressed="false">خارجی = ترجمه</button><button data-m="ku" aria-pressed="false">فینگلیش = کوردی</button></div>
 <textarea id="tin" dir="auto" rows="4" placeholder="اینجا بنویس  مثلا سلام چطوری" aria-label="متن ورودی"></textarea>
 <textarea id="tout" dir="auto" rows="4" placeholder="نتیجه قابل ویرایش" aria-label="نتیجه"></textarea>
 <button id="tcopy" class="go">کپی متن</button>
@@ -867,13 +867,15 @@ function toKurdish(t){
  };
  return t.replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u0621-\u063A\u0641-\u064A\u0679-\u06D5\u200c]+/g,word).replace(/؟/g,'?').replace(/،/g,',');
 }
-let mode='fa';
-const NOTE={fa:'فینگلیش بنویس تا فارسی بشه، یا برعکس. حدسیه؛ قبل کپی نگاه کن.',en:'فقط آنلاین. متنت برای سرویس MyMemory فرستاده می‌شه؛ چیز خصوصی ننویس.',ku:'کوردی بنویس (مثلاً سلاو چونی کاکه) تا با حروف انگلیسی بشه. اگه کلمه‌ای غلط شد، نتیجه رو اصلاح کن.'};
+let mode='sp';
+const NOTE={sp:'فارسی یا کوردی بنویس؛ زیر غلط‌ها خط قرمز میاد. ممکنه اشتباه کنه، قبل کپی نگاه کن.',fa:'فینگلیش بنویس تا فارسی بشه، یا برعکس. حدسیه؛ قبل کپی نگاه کن.',en:'فقط آنلاین. متنت برای سرویس MyMemory فرستاده می‌شه؛ چیز خصوصی ننویس.',ku:'کوردی بنویس (مثلاً سلاو چونی کاکه) تا با حروف انگلیسی بشه. اگه کلمه‌ای غلط شد، نتیجه رو اصلاح کن.'};
 let timer,turn=0;
 function convert(){
  $('tnote').textContent=NOTE[mode];
  clearTimeout(timer);turn++;
  const t=$('tin').value;
+ if(mode==='sp'){if(window.Spell)Spell.run();else $('tout').value=t;return}
+ if(window.Spell)Spell.stop();
  if(mode==='en'){$('tout').value='';if(t.trim())timer=setTimeout(translate,900,turn);return}
  $('tout').value=!t?'':mode==='ku'?toKurdish(t):/[A-Za-z]/.test(t)?toFa(t):toLatin(t);
 }
@@ -1083,6 +1085,6 @@ addEventListener('hashchange',fromLink);fromLink();
 })();
 document.addEventListener('visibilitychange',showDate);
 </script>
-<script src="./SW.js" defer></script>
+<script src="./spell.js" defer></script>
 </body>
 </html>
