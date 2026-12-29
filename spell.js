@@ -18,7 +18,9 @@ const KU_C=('سڵاو چۆنی چۆنیت چۆنن باشی باشیت باشم 
 const FA_FIX={'سلم':'سلام','خاهش':'خواهش','خاب':'خواب','خاستم':'خواستم','میخاستم':'می‌خواستم','میخام':'می‌خوام','میخاد':'می‌خواد','میخای':'می‌خوای','حتمن':'حتماً','اصن':'اصلاً','مثلن':'مثلاً','لطفن':'لطفاً','واقعن':'واقعاً','فعلن':'فعلاً','قبلن':'قبلاً','برایه':'برای','راجب':'راجع به','هاضر':'حاضر','عالیی':'عالی'};
 const KU_FIX={'سلاو':'سڵاو','سلاوو':'سڵاو','چونی':'چۆنی','چونیت':'چۆنیت','زور':'زۆر','باشه':'باشە','تو':'تۆ','بو':'بۆ','له':'لە','به':'بە','که':'کە','ئه':'ئە','سوپاز':'سوپاس','ماله':'ماڵە','مال':'ماڵ','کوردیی':'کوردی'};
 
-const norm=w=>w.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/ه\u200c/g,'ە').replace(/ـ/g,'').replace(/[\u064B-\u0652]/g,'');
+const norm=w=>w.replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/ـ/g,'').replace(/[\u064B-\u0652]/g,'');
+/* Kurdish typed on a Persian keyboard: ه + half space stands for ە */
+const kurd=w=>norm(w).replace(/ه\u200c/g,'ە');
 const bare=w=>w.replace(/\u200c/g,'');
 
 function load(lang){
@@ -103,7 +105,7 @@ function near(w,l){
 
 /* null یعنی درست است */
 function fix(raw,l){
- const w=norm(raw);
+ const w=l==='ku'?kurd(raw):norm(raw);
  const table=l==='fa'?FA_FIX:KU_FIX;
  if(table[w])return {to:table[w],sure:true};
  if(w.length<2)return null;
@@ -112,7 +114,7 @@ function fix(raw,l){
   if(j&&j!==w)return {to:j,sure:true};               /* نمیدونم -> نمی‌دونم */
   if(known(w,l))return null;
   const m=w.match(/^(ن?می)‌?(.{2,})$/);
-  if(m){const v=m[1]+'‌'+m[2];if(known(v,l))return v===w?null:{to:v,sure:true}}
+  if(m){const v=m[1]+'‌'+m[2];if(known(v,l)||known(v.replace(/(مون|تون|شون|م|ت|ش)$/,''),l))return v===w?null:{to:v,sure:true}}
  }else if(known(w,l))return null;
  /* حرف‌های کشیده یا تکراری */
  if(/(.)\1/.test(w)){
@@ -128,6 +130,7 @@ const FA_HINT=new Set(FA_C.filter(w=>!KU_C.includes(w)&&!['تو','زور','ها�
 function detect(words,prev){
  let ku=0,fa=0;
  for(const raw of words){const w=norm(raw);
+  if(/ه\u200c(?!ها|ای|ام|ات|اش|اند|ی)/.test(w))ku+=2;
   if(/[ڕڵۆەێڤ]/.test(w))ku+=5;
   if(KU_HINT.has(w))ku+=2;
   if(FA_HINT.has(w))fa+=2;
@@ -153,7 +156,7 @@ card.querySelector('.modes').classList.add('four');
 const wrap=document.createElement('div');wrap.id='spWrap';
 const marks=document.createElement('div');marks.id='spMarks';marks.setAttribute('aria-hidden','true');
 tin.before(wrap);wrap.append(marks,tin);
-const box=document.createElement('div');box.id='spBox';box.hidden=true;tout.after(box);
+const box=document.createElement('div');box.id='spBox';box.hidden=true;(tout.closest('.tbox')||tout).after(box);
 
 let off=new Set(),toks=[],lang='fa',timer;
 const WORD=/[\u0621-\u065F\u066E-\u06D3\u06D5\u06FF\u200c]+|[A-Za-z]+/g;
