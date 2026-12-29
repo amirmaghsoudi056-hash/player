@@ -914,6 +914,9 @@ $('date').onkeydown=e=>{if(e.key==='Enter')openCalendar()};
 $('calnext').onclick=()=>{calFirst.setDate(calFirst.getDate()+32);calendar()};
 $('calprev').onclick=()=>{calFirst.setDate(calFirst.getDate()-1);calendar()};
 $('caltoday').onclick=()=>{calFirst=calPick=null;calendar()};
+/* a link ending in #cal (the home screen widget) opens straight on the calendar */
+const fromLink=()=>{if(location.hash==='#cal'){history.replaceState(null,'',location.pathname);openCalendar()}};
+addEventListener('hashchange',fromLink);fromLink();
 document.addEventListener('visibilitychange',showDate);
 </script>
 </body>
