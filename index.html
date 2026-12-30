@@ -469,10 +469,11 @@ addEventListener('touchstart',e=>{tx=e.touches.length===1&&!e.target.closest('in
 addEventListener('touchend',e=>{
  if(tx===null||!$('game').hidden)return;
  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;
-/* swipe up: typing tool; swipe down from its top: back */
+/* swipe up: typing tool; swipe down from its top: back. Swipe down while a song plays: game */
  if(Math.abs(dy)>90&&Math.abs(dy)>Math.abs(dx)*1.5){
   const none=['sList','sPdf','sTxt','sTheme','sCal'].every(n=>$(n).hidden);
-  if(dy<0&&none&&ty<innerHeight-60){if(!a.paused)openGame();else sheet('sTxt')}
+  if(dy<0&&none&&ty<innerHeight-60)sheet('sTxt');
+  else if(dy>0&&none&&ty>60&&!a.paused)openGame();
   else if(dy>0&&!$('sTheme').hidden&&$('sTheme').scrollTop<=0)closeSheets();
   else if(dy>0&&!$('sCal').hidden&&$('sCal').scrollTop<=0)closeSheets();
   else if(dy>0&&!$('sTxt').hidden&&$('sTxt').scrollTop<=0&&!e.target.closest('textarea'))closeSheets();
@@ -1222,7 +1223,7 @@ document.addEventListener('visibilitychange',showDate);
 <script src="./spell.js" defer></script>
 <style>
 #game{position:fixed;inset:0;z-index:90;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:gup .35s ease-out}
-@keyframes gup{from{transform:translateY(100%)}}
+@keyframes gup{from{transform:translateY(-100%)}}
 #game canvas{display:block;width:100%;height:100%}
 #game button{position:absolute;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:1px solid #ffffff26;background:#ffffff12;color:#fff;font-size:18px}
 #gclose{left:14px}#gpause{right:14px}
