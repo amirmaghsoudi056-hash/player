@@ -467,12 +467,12 @@ setTheme(theme||'arca');
 let tx=null,ty=0;
 addEventListener('touchstart',e=>{tx=e.touches.length===1&&!e.target.closest('input,textarea')?e.touches[0].clientX:null;ty=e.touches[0].clientY},{passive:true});
 addEventListener('touchend',e=>{
- if(tx===null)return;
+ if(tx===null||!$('game').hidden)return;
  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;tx=null;
 /* swipe up: typing tool; swipe down from its top: back */
  if(Math.abs(dy)>90&&Math.abs(dy)>Math.abs(dx)*1.5){
   const none=['sList','sPdf','sTxt','sTheme','sCal'].every(n=>$(n).hidden);
-  if(dy<0&&none&&ty<innerHeight-60)sheet('sTxt');
+  if(dy<0&&none&&ty<innerHeight-60){if(!a.paused)openGame();else sheet('sTxt')}
   else if(dy>0&&!$('sTheme').hidden&&$('sTheme').scrollTop<=0)closeSheets();
   else if(dy>0&&!$('sCal').hidden&&$('sCal').scrollTop<=0)closeSheets();
   else if(dy>0&&!$('sTxt').hidden&&$('sTxt').scrollTop<=0&&!e.target.closest('textarea'))closeSheets();
@@ -1220,5 +1220,121 @@ addEventListener('hashchange',fromLink);fromLink();
 document.addEventListener('visibilitychange',showDate);
 </script>
 <script src="./spell.js" defer></script>
+<style>
+#game{position:fixed;inset:0;z-index:90;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:gup .35s ease-out}
+@keyframes gup{from{transform:translateY(100%)}}
+#game canvas{display:block;width:100%;height:100%}
+#game button{position:absolute;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:1px solid #ffffff26;background:#ffffff12;color:#fff;font-size:18px}
+#gclose{left:14px}#gpause{right:14px}
+#gscore{position:absolute;top:calc(18px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#fff;font:700 26px system-ui;pointer-events:none}
+#gsong{position:absolute;top:calc(52px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#ffffff80;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#ghint{position:absolute;bottom:calc(40px + env(safe-area-inset-bottom));left:20px;right:20px;text-align:center;color:#fff;font-size:15px;pointer-events:none;transition:opacity .8s}
+</style>
+<div id="game" hidden><canvas id="gc"></canvas><div id="gscore">0</div><div id="gsong" dir="auto"></div><div id="ghint" dir="rtl"></div>
+<button id="gclose" aria-label="بستن">✕</button><button id="gpause" aria-label="مکث یا پخش">❚❚</button></div>
+<script>
+/* wave surfing: the path is shaped by the loudness of the song. The player element is never rerouted,
+   so lock screen playback keeps working; a separate copy of the file is analysed. */
+(()=>{
+const STEP=.1,box=$('game'),cv=$('gc'),g=cv.getContext('2d');
+let W=0,H=0,raf=0,last=0,t=0,y=0,v=0,held=false,acc='#4aa3ff',song,env=null,phase=null,dots=new Map(),trail=[],sparks=[],score=0,streak=0,glow=1,hint,lock,token=0;
+const cache=new WeakMap();
+async function analyse(s){
+ env=phase=null;const mine=++token;
+ if(!s)return;
+ if(cache.has(s)){[env,phase]=cache.get(s);return}
+ if(s.blob.size>30*1048576)return;
+ try{
+  const sound=await new OfflineAudioContext(1,1,22050).decodeAudioData(await s.blob.arrayBuffer());
+  const d=sound.getChannelData(0),n=Math.floor(sound.sampleRate*STEP),raw=[];
+  for(let p=0;p+n<=d.length;p+=n){let q=0;for(let k=p;k<p+n;k+=4)q+=d[k]*d[k];raw.push(Math.sqrt(q/(n/4)))}
+  const sorted=[...raw].sort((a,b)=>a-b),lo=sorted[Math.floor(raw.length*.1)]||0,hi=sorted[Math.floor(raw.length*.95)]||1;
+  const norm=raw.map(x=>Math.max(0,Math.min(1,(x-lo)/(hi-lo||1))));
+  const e=norm.map((_,k)=>{let q=0,c=0;for(let j=Math.max(0,k-8);j<=Math.min(norm.length-1,k+8);j++){q+=norm[j];c++}return q/c});
+  let p=0;const ph=e.map(x=>p+=(1.1+1.1*x)*STEP);
+  cache.set(s,[e,ph]);
+  if(mine===token){env=e;phase=ph;for(const k of dots.keys())if(k*.4>t+2)dots.delete(k)}
+ }catch(e){}
+}
+function at(time){
+ const x=Math.max(0,time/STEP),k=Math.floor(x),f=x-k;
+ if(env&&k<env.length-1)return[env[k]+(env[k+1]-env[k])*f,phase[k]+(phase[k+1]-phase[k])*f];
+ return[.45+.25*Math.sin(time*.23),time*1.6];
+}
+const pathY=time=>{const[e,p]=at(time);return H*.52+Math.sin(p)*H*(.07+.19*e)};
+function size(){const r=Math.min(2,devicePixelRatio||1);W=box.clientWidth;H=box.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0)}
+function fresh(){dots.clear();trail=[];sparks=[];t=a.currentTime;y=pathY(t);v=0}
+function newSong(){song=songs[i];score=streak=0;glow=1;$('gscore').textContent=0;$('gsong').textContent=song?song.name:'';analyse(song);fresh()}
+function frame(now){
+ raf=requestAnimationFrame(frame);
+ const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ if(songs[i]!==song)newSong();
+ const playing=!a.paused;
+ $('gpause').textContent=playing?'❚❚':'▶';
+ if(playing){t+=dt;const off=a.currentTime-t;if(Math.abs(off)>.35)fresh();else t+=off*.08}
+ const speed=W/3.2,bx=W*.26,[energy]=at(t);
+ if(playing){
+  v+=((held?-1:1)*H*.66-v)*Math.min(1,dt/.09);y+=v*dt;
+  const top=H*.14,bot=H*.9;if(y<top){y=top;v=0}if(y>bot){y=bot;v=0}
+  trail.push({t,y});while(trail.length&&(t-trail[0].t)>.25+Math.min(streak,40)*.025)trail.shift();
+ }
+ g.globalCompositeOperation='source-over';g.fillStyle='#03060d';g.fillRect(0,0,W,H);
+ g.fillStyle=acc;
+ for(let k=0;k<50;k++){const x=((k*97.3-t*(12+k%5*7))%W+W)%W;g.globalAlpha=.12+.3*energy*((k%3)/2);g.fillRect(x,(k*173.7)%H,2,2)}
+ for(let layer=0;layer<2;layer++){
+  g.globalAlpha=.1+layer*.07;g.beginPath();g.moveTo(0,H);
+  for(let x=0;x<=W+10;x+=10){const tm=t+(x-bx)/speed,[e,p]=at(tm);g.lineTo(x,H*(.86+layer*.06)-e*H*(.12-layer*.04)+Math.sin(p*2.3+layer*2+x*.012)*9)}
+  g.lineTo(W,H);g.fill();
+ }
+ g.globalCompositeOperation='lighter';
+ for(let k=Math.ceil((t-bx/speed)/.4);k*.4<t+(W-bx)/speed+.4;k++){
+  if(k<0)continue;
+  let d=dots.get(k);
+  if(!d){d={y:pathY(k*.4),got:k*.4<t+.8?2:0};dots.set(k,d)}
+  const x=bx+(k*.4-t)*speed;
+  if(!d.got){
+   if(Math.abs(x-bx)<20&&Math.abs(d.y-y)<34){
+    d.got=1;score++;streak++;glow=1;$('gscore').textContent=score;
+    for(let n=0;n<8;n++)sparks.push({x:bx,y:d.y,vx:Math.cos(n*.785)*110,vy:Math.sin(n*.785)*110,life:1});
+   }else if(x<bx-24){d.got=2;streak=0;glow=.45}
+  }
+  if(d.got!==1){g.globalAlpha=d.got?.18:.25;g.beginPath();g.arc(x,d.y,11,0,7);g.fill();g.globalAlpha=d.got?.3:1;g.beginPath();g.arc(x,d.y,4.5,0,7);g.fill()}
+ }
+ for(const k of dots.keys())if(k*.4<t-3)dots.delete(k);
+ glow=Math.min(1,glow+dt*.25);
+ g.strokeStyle=acc;g.lineCap='round';
+ for(let k=1;k<trail.length;k++){
+  const f=k/trail.length;g.globalAlpha=f*.6*glow;g.lineWidth=2+f*13;g.beginPath();
+  g.moveTo(bx+(trail[k-1].t-t)*speed,trail[k-1].y);g.lineTo(bx+(trail[k].t-t)*speed,trail[k].y);g.stroke();
+ }
+ const R=13+energy*7,halo=g.createRadialGradient(bx,y,0,bx,y,R*3);
+ halo.addColorStop(0,'#fff');halo.addColorStop(.25,acc);halo.addColorStop(1,'transparent');
+ g.globalAlpha=glow;g.fillStyle=halo;g.beginPath();g.arc(bx,y,R*3,0,7);g.fill();
+ g.fillStyle=acc;
+ sparks=sparks.filter(p=>(p.life-=dt*2)>0);
+ for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=p.life;g.beginPath();g.arc(p.x,p.y,3*p.life,0,7);g.fill()}
+ g.globalAlpha=1;g.globalCompositeOperation='source-over';
+}
+window.openGame=()=>{
+ if(!box.hidden)return;
+ box.hidden=false;held=false;size();
+ acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||acc;
+ newSong();last=performance.now();raf=requestAnimationFrame(frame);
+ $('ghint').textContent='انگشتت رو نگه دار بره بالا، ول کن بیاد پایین';$('ghint').style.opacity=1;
+ clearTimeout(hint);hint=setTimeout(()=>$('ghint').style.opacity=0,4500);
+ wake();
+};
+const wake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>{if(box.hidden)l.release();else lock=l}).catch(()=>{});
+function close(){box.hidden=true;cancelAnimationFrame(raf);held=false;token++;if(lock){lock.release().catch(()=>{});lock=null}}
+box.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))held=true});
+for(const n of['pointerup','pointercancel','pointerleave'])box.addEventListener(n,()=>held=false);
+box.addEventListener('contextmenu',e=>e.preventDefault());
+box.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+$('gclose').onclick=close;
+$('gpause').onclick=()=>a.paused?a.play().catch(()=>{}):a.pause();
+addEventListener('resize',()=>{if(!box.hidden){size();fresh()}});
+document.addEventListener('visibilitychange',()=>{held=false;if(!document.hidden&&!box.hidden){last=performance.now();wake()}});
+})();
+</script>
 </body>
 </html>
