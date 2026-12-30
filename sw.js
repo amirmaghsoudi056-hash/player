@@ -1,4 +1,4 @@
-const C='player-v34',F=['./','index.html','manifest.webmanifest','icon.png','spell.js'];
+const C='player-v35',F=['./','index.html','manifest.webmanifest','icon.png','spell.js'];
 const L=['pdf.worker.min.js','pdf.min.js'].map(f=>'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/'+f);
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(async c=>{await c.addAll(F.map(u=>new Request(u,{cache:'reload'})));await c.addAll(L).catch(()=>{})}))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('player-')&&n!==C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));

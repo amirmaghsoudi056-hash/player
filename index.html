@@ -1225,16 +1225,27 @@ document.addEventListener('visibilitychange',showDate);
 #game{position:fixed;inset:0;z-index:90;background:var(--bg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;animation:gup .35s ease-out}
 @keyframes gup{from{transform:translateY(-100%)}}
 #game canvas{display:block;width:100%;height:100%}
-#game button{position:absolute;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:1px solid #ffffff26;background:#ffffff12;color:#fff;font-size:18px}
+#gclose,#gpause{position:absolute;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;min-height:0;padding:0;border-radius:50%;border:1px solid #ffffff26;background:#ffffff12;color:#fff;font-size:18px}
 #gclose{left:14px}#gpause{right:14px}
+.gui{position:absolute;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.gui>div{display:flex;gap:8px;align-items:center;padding:5px;border-radius:18px;background:#0a1322e0;border:1px solid #ffffff1a;color:#cfe3f2;font-size:11px}
+#game .gui button{flex:1;min-height:0;height:40px;border:0;border-radius:13px;background:transparent;color:#cfe3f2;font-size:13px}
+#game .gui button[aria-pressed=true]{background:var(--acc);color:var(--ink);font-weight:700}
+#gsens{flex:2;min-width:0;height:34px;direction:ltr;--p:40%}
+#gsens::-webkit-slider-runnable-track{height:6px;border-radius:9px;background:linear-gradient(90deg,var(--acc) var(--p),#24374f var(--p))}
+#gsens::-webkit-slider-thumb{width:24px;height:24px;margin-top:-9px}
 #gscore{position:absolute;top:calc(18px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#fff;font:700 26px system-ui;pointer-events:none}
 #gsong{position:absolute;top:calc(52px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#ffffff80;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #gword{position:absolute;top:24%;left:0;right:0;text-align:center;font:800 34px system-ui;color:#fff;text-shadow:0 0 18px var(--acc);pointer-events:none;opacity:0}
 #gscore small{font-size:15px;color:#ffd34d;margin-left:6px}
-#ghint{position:absolute;bottom:calc(40px + env(safe-area-inset-bottom));left:20px;right:20px;text-align:center;color:#fff;font-size:15px;pointer-events:none;transition:opacity .8s}
+#ghint{position:absolute;bottom:calc(150px + env(safe-area-inset-bottom));left:20px;right:20px;text-align:center;color:#fff;font-size:15px;pointer-events:none;transition:opacity .8s}
 </style>
 <div id="game" hidden><canvas id="gc"></canvas><div id="gscore">0</div><div id="gsong" dir="auto"></div><div id="gword" dir="rtl" aria-live="polite"></div><div id="ghint" dir="rtl"></div>
-<button id="gclose" aria-label="بستن">✕</button><button id="gpause" aria-label="مکث یا پخش">❚❚</button></div>
+<button id="gclose" aria-label="بستن">✕</button><button id="gpause" aria-label="مکث یا پخش">❚❚</button>
+<div class="gui" dir="rtl">
+<div id="gflow" hidden><button id="gauto" aria-pressed="true">حالت خودکار</button><button id="gclear">پاک‌سازی</button><span>شدت</span><input id="gsens" type="range" min=".5" max="2.5" step=".1" value="1.3" aria-label="شدت واکنش"></div>
+<div id="gpick"><button data-g="wave">🌊 موج‌سواری</button><button data-g="flow">✨ فلو</button></div>
+</div></div>
 <script>
 /* wave surfing: the path is shaped by the loudness of the song. The player element is never rerouted,
    so lock screen playback keeps working; a separate copy of the file is analysed. */
@@ -1267,10 +1278,12 @@ function catchDot(d,bx){
  for(let n=0;n<(d.gold?14:8);n++){const q=n*6.283/(d.gold?14:8);sparks.push({x:bx,y:d.y,vx:Math.cos(q)*110,vy:Math.sin(q)*110,life:1,gold:d.gold})}
 }
 const cache=new WeakMap();
+let bassE=null,trebE=null;
+const level01=raw=>{const q=[...raw].sort((a,b)=>a-b),lo=q[Math.floor(q.length*.1)]||0,hi=q[Math.floor(q.length*.95)]||1;return raw.map(x=>Math.max(0,Math.min(1,(x-lo)/(hi-lo||1))))};
 async function analyse(s){
- env=phase=null;const mine=++token;
+ env=phase=bassE=trebE=null;const mine=++token;
  if(!s)return;
- if(cache.has(s)){[env,phase]=cache.get(s);return}
+ if(cache.has(s)){[env,phase,bassE,trebE]=cache.get(s);return}
  if(s.blob.size>30*1048576)return;
  try{
   const sound=await new OfflineAudioContext(1,1,22050).decodeAudioData(await s.blob.arrayBuffer());
@@ -1280,8 +1293,11 @@ async function analyse(s){
   const norm=raw.map(x=>Math.max(0,Math.min(1,(x-lo)/(hi-lo||1))));
   const e=norm.map((_,k)=>{let q=0,c=0;for(let j=Math.max(0,k-8);j<=Math.min(norm.length-1,k+8);j++){q+=norm[j];c++}return q/c});
   let p=0;const ph=e.map(x=>p+=(1.1+1.1*x)*STEP);
-  cache.set(s,[e,ph]);
-  if(mine===token){env=e;phase=ph;for(const k of dots.keys())if(k*.4>t+2)dots.delete(k)}
+  const low=[],high=[];let lp=0,prev=0;
+  for(let p=0;p+n<=d.length;p+=n){let l=0,h=0;for(let k=p;k<p+n;k++){lp+=(d[k]-lp)*.045;l+=lp*lp;h+=(d[k]-prev)**2;prev=d[k]}low.push(Math.sqrt(l/n));high.push(Math.sqrt(h/n))}
+  const b=level01(low),tr=level01(high);
+  cache.set(s,[e,ph,b,tr]);
+  if(mine===token){env=e;phase=ph;bassE=b;trebE=tr;for(const k of dots.keys())if(k*.4>t+2)dots.delete(k)}
  }catch(e){}
 }
 function at(time){
@@ -1293,12 +1309,73 @@ const pathY=time=>{const[e,p]=at(time);return H*.52+Math.sin(p)*H*(.07+.19*e)*le
 function size(){const r=Math.min(2,devicePixelRatio||1);W=box.clientWidth;H=box.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0)}
 function fresh(){dots.clear();trail=[];sparks=[];t=a.currentTime;y=pathY(t);v=0}
 function newSong(){song=songs[i];restart();analyse(song);fresh()}
+/* FLOW: glowing particles that swirl with the music and follow your finger */
+let mode='wave',bits=[],rings=[],finger=null,auto=true,bass=0,treble=0,power=0,pulse=0,beat=0,sprite;
+try{if(localStorage.getItem('game')==='flow')mode='flow'}catch(e){}
+const rand=(lo,hi)=>lo+Math.random()*(hi-lo);
+function scatter(){
+ rings=[];
+ bits=Array.from({length:Math.max(70,Math.min(170,Math.floor(W*H/6500)))},()=>({x:rand(0,W),y:rand(0,H),vx:rand(-.25,.25),vy:rand(-.25,.25),size:rand(.7,2.1),phase:rand(0,6.28),life:rand(.5,1)}));
+ g.fillStyle='#050914';g.fillRect(0,0,W,H);
+}
+function makeSprite(){
+ sprite=document.createElement('canvas');sprite.width=sprite.height=64;
+ const c=sprite.getContext('2d'),gr=c.createRadialGradient(32,32,0,32,32,32);
+ gr.addColorStop(0,'#fff');gr.addColorStop(.18,acc);gr.addColorStop(.32,acc+'55');gr.addColorStop(1,acc+'00');
+ c.fillStyle=gr;c.fillRect(0,0,64,64);
+}
+function ring(x,y,p){rings.push({x,y,r:3,alpha:.55*p,p});if(rings.length>14)rings.shift()}
+const sample=(list,time)=>list&&list[Math.floor(time/STEP)]||0;
+function flow(dt,now,playing){
+ const step=dt*60,time=a.currentTime;
+ const b=!playing?0:bassE?sample(bassE,time):.35+.35*Math.max(0,Math.sin(time*11)),h=!playing?0:trebE?sample(trebE,time):.3,en=!playing?0:at(time)[0];
+ bass=bass*.7+b*.3;treble=treble*.78+h*.22;power=power*.8+en*.2;
+ if(playing&&b>.62&&now-beat>330){pulse=1;beat=now;ring(W/2,H*.48,.7+b*.5)}
+ const sens=+$('gsens').value;
+ g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='rgba(5,9,20,.19)';g.fillRect(0,0,W,H);
+ g.strokeStyle=acc;
+ for(const r of rings){r.r+=(1.1+power*3)*step;r.alpha*=Math.pow(.986,step);g.globalAlpha=Math.min(1,r.alpha);g.lineWidth=1+r.p*.6;g.beginPath();g.arc(r.x,r.y,r.r,0,7);g.stroke()}
+ rings=rings.filter(r=>r.alpha>.015);
+ pulse*=Math.pow(.91,step);
+ const spin=now*.00025;
+ g.globalCompositeOperation='lighter';
+ for(const p of bits){
+  p.phase+=(.012+treble*.025)*step;
+  if(auto){
+   const dx=W/2-p.x,dy=H*.49-p.y,dist=Math.hypot(dx,dy)+1,swirl=(.0008+power*.002)*sens;
+   p.vx+=(-dy/dist*swirl+Math.sin(p.phase+spin*2)*.003)*step;p.vy+=(dx/dist*swirl+Math.cos(p.phase*.8+spin)*.003)*step;
+  }
+  if(finger){
+   const dx=p.x-finger.x,dy=p.y-finger.y,dist=Math.hypot(dx,dy)+1;
+   if(dist<155){const f=(1-dist/155)*.055*sens*step;p.vx+=-dy/dist*f+dx/dist*f*.45;p.vy+=dx/dist*f+dy/dist*f*.45}
+  }
+  p.vx*=Math.pow(.992,step);p.vy*=Math.pow(.992,step);
+  p.x+=p.vx*(1+bass*2)*step;p.y+=p.vy*(1+bass*2)*step;
+  if(p.x<-10)p.x=W+10;if(p.x>W+10)p.x=-10;if(p.y<-10)p.y=H+10;if(p.y>H+10)p.y=-10;
+  const R=p.size*(1+bass*1.2)*(3.2+(treble+pulse*.5)*sens);
+  g.globalAlpha=Math.min(1,.38+p.life*.42+treble*.15);g.drawImage(sprite,p.x-R,p.y-R,R*2,R*2);
+ }
+ g.globalAlpha=.14;g.lineWidth=.6;g.beginPath();
+ for(let n=0;n<bits.length;n+=2)for(let m=n+1;m<Math.min(n+8,bits.length);m+=2){
+  const p=bits[n],q=bits[m];if(Math.hypot(p.x-q.x,p.y-q.y)<62){g.moveTo(p.x,p.y);g.lineTo(q.x,q.y)}
+ }
+ g.stroke();g.globalAlpha=1;g.globalCompositeOperation='source-over';
+}
+function setGame(m){
+ mode=m;held=false;finger=null;try{localStorage.setItem('game',m)}catch(e){}
+ for(const b of document.querySelectorAll('#gpick button'))b.setAttribute('aria-pressed',b.dataset.g===m);
+ $('gflow').hidden=m!=='flow';$('gscore').hidden=m==='flow';$('gword').hidden=m==='flow';
+ if(m==='flow')scatter();else fresh();
+ $('ghint').textContent=m==='flow'?'صفحه رو لمس کن و انگشتت رو آروم حرکت بده':'انگشتت رو نگه دار بره بالا، ول کن بیاد پایین';
+ $('ghint').style.opacity=1;clearTimeout(hint);hint=setTimeout(()=>$('ghint').style.opacity=0,4500);
+}
 function frame(now){
  raf=requestAnimationFrame(frame);
  const dt=Math.min(.05,(now-last)/1000||0);last=now;
  if(songs[i]!==song)newSong();
  const playing=!a.paused;
  $('gpause').textContent=playing?'❚❚':'▶';
+ if(mode==='flow'){flow(dt,now,playing);return}
  if(playing){t+=dt;const off=a.currentTime-t;if(Math.abs(off)>.35){if(off<-2)restart();fresh()}else t+=off*.08}
  level+=(pace-level)*Math.min(1,dt*.7);flash=Math.max(0,flash-dt*1.6);
  const speed=W/3.2*level,bx=W*.26,[energy]=at(t);
@@ -1349,20 +1426,27 @@ window.openGame=()=>{
  if(!box.hidden)return;
  box.hidden=false;held=false;size();
  acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||acc;
- newSong();last=performance.now();raf=requestAnimationFrame(frame);
- $('ghint').textContent='انگشتت رو نگه دار بره بالا، ول کن بیاد پایین';$('ghint').style.opacity=1;
- clearTimeout(hint);hint=setTimeout(()=>$('ghint').style.opacity=0,4500);
+ makeSprite();newSong();setGame(mode);last=performance.now();raf=requestAnimationFrame(frame);
  wake();
 };
 const wake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>{if(box.hidden)l.release();else lock=l}).catch(()=>{});
 function close(){box.hidden=true;cancelAnimationFrame(raf);held=false;token++;if(lock){lock.release().catch(()=>{});lock=null}}
-box.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))held=true});
-for(const n of['pointerup','pointercancel','pointerleave'])box.addEventListener(n,()=>held=false);
+box.addEventListener('pointerdown',e=>{
+ if(e.target.closest('button,.gui'))return;
+ if(mode==='wave'){held=true;return}
+ finger={x:e.clientX,y:e.clientY};ring(finger.x,finger.y,1.2);
+});
+box.addEventListener('pointermove',e=>{if(!finger)return;finger={x:e.clientX,y:e.clientY};if(Math.random()>.7)ring(finger.x,finger.y,.35)});
+for(const n of['pointerup','pointercancel','pointerleave'])box.addEventListener(n,()=>{held=false;finger=null});
+for(const b of document.querySelectorAll('#gpick button'))b.onclick=()=>setGame(b.dataset.g);
+$('gauto').onclick=()=>{auto=!auto;$('gauto').setAttribute('aria-pressed',auto);$('gauto').textContent=auto?'حالت خودکار':'حالت دستی'};
+$('gclear').onclick=scatter;
+$('gsens').oninput=()=>fill($('gsens'));
 box.addEventListener('contextmenu',e=>e.preventDefault());
-box.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+box.addEventListener('touchmove',e=>{if(e.target.id!=='gsens')e.preventDefault()},{passive:false});
 $('gclose').onclick=close;
 $('gpause').onclick=()=>a.paused?a.play().catch(()=>{}):a.pause();
-addEventListener('resize',()=>{if(!box.hidden){size();fresh()}});
+addEventListener('resize',()=>{if(!box.hidden){size();if(mode==='flow')scatter();else fresh()}});
 document.addEventListener('visibilitychange',()=>{held=false;if(!document.hidden&&!box.hidden){last=performance.now();wake()}});
 })();
 </script>
