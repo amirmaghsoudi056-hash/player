@@ -340,6 +340,9 @@ body::after{bottom:-40vmax;right:-40vmax;animation:orb 15s ease-in-out -6s infin
 <label class="add">عکس<input type="file" id="cimg" accept="image/*" multiple></label>
 <label class="add">ویدیو<input type="file" id="cvid" accept="video/*" ></label>
 </div>
+<h3>تبدیل فرمت ویدیو</h3>
+<div class="trio" dir="ltr"><label class="add">MOV → MP4<input type="file" id="mov2mp4" accept="video/quicktime,.mov"></label>
+<label class="add">MP4 → MOV<input type="file" id="mp42mov" accept="video/mp4,.mp4,.m4v"></label></div>
 <label id="qrow">کیفیت: <b id="qv"></b><input type="range" id="qual" min="20" max="90" step="5" value="60"><small>چپ: حجم کمتر · راست: کیفیت بهتر</small></label>
 <p id="pmsg">برای برگشت، صفحه رو به چپ بکش.</p>
 <ul id="plist"></ul>
@@ -760,6 +763,20 @@ pick('cvid',([f])=>{
  ready('کم کردن حجم ویدیو',()=>shrinkVideo(f));
 });
 /* re-records the video in real time at a lower size and bitrate */
+/* MOV and MP4 are the same kind of box file, so only the label at the start changes.
+   The label keeps its length, picture and sound are copied untouched, and there is no quality loss. */
+async function rebrand(f,ext){
+ const h=new Uint8Array(await f.slice(0,12).arrayBuffer()),n=h.length<12?0:new DataView(h.buffer).getUint32(0);
+ if(String.fromCharCode(...h.slice(4,8))!=='ftyp'||n<16||n>512||n%4||n>f.size){say('این فایل رو نمی‌تونم تبدیل کنم (ساختارش قدیمی یا ناآشناست).');return}
+ const b=new Uint8Array(await f.slice(0,n).arrayBuffer()),put=(p,t)=>{for(let k=0;k<4;k++)b[p+k]=t.charCodeAt(k)};
+ const brands=ext==='mov'?['qt  ']:['isom','mp42'];
+ put(8,ext==='mov'?'qt  ':'mp42');
+ for(let p=16,k=0;p<n;p+=4,k++)put(p,brands[k%brands.length]);
+ const name=(f.name.replace(/\.[^.]+$/,'')||'video')+'.'+ext;
+ done([new File([b,f.slice(n)],name,{type:ext==='mov'?'video/quicktime':'video/mp4'})],name+' آماده‌ست.');
+}
+pick('mov2mp4',files=>rebrand(files[0],'mp4'));
+pick('mp42mov',files=>rebrand(files[0],'mov'));
 function shrinkVideo(f){
  const type=window.MediaRecorder&&['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
  if(!type||!HTMLCanvasElement.prototype.captureStream){say('این گوشی کم کردن حجم ویدیو رو پشتیبانی نمی‌کنه.');return Promise.resolve()}
