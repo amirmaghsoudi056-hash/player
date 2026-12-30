@@ -1229,16 +1229,43 @@ document.addEventListener('visibilitychange',showDate);
 #gclose{left:14px}#gpause{right:14px}
 #gscore{position:absolute;top:calc(18px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#fff;font:700 26px system-ui;pointer-events:none}
 #gsong{position:absolute;top:calc(52px + env(safe-area-inset-top));left:70px;right:70px;text-align:center;color:#ffffff80;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#gword{position:absolute;top:24%;left:0;right:0;text-align:center;font:800 34px system-ui;color:#fff;text-shadow:0 0 18px var(--acc);pointer-events:none;opacity:0}
+#gscore small{font-size:15px;color:#ffd34d;margin-left:6px}
 #ghint{position:absolute;bottom:calc(40px + env(safe-area-inset-bottom));left:20px;right:20px;text-align:center;color:#fff;font-size:15px;pointer-events:none;transition:opacity .8s}
 </style>
-<div id="game" hidden><canvas id="gc"></canvas><div id="gscore">0</div><div id="gsong" dir="auto"></div><div id="ghint" dir="rtl"></div>
+<div id="game" hidden><canvas id="gc"></canvas><div id="gscore">0</div><div id="gsong" dir="auto"></div><div id="gword" dir="rtl" aria-live="polite"></div><div id="ghint" dir="rtl"></div>
 <button id="gclose" aria-label="بستن">✕</button><button id="gpause" aria-label="مکث یا پخش">❚❚</button></div>
 <script>
 /* wave surfing: the path is shaped by the loudness of the song. The player element is never rerouted,
    so lock screen playback keeps working; a separate copy of the file is analysed. */
 (()=>{
 const STEP=.1,box=$('game'),cv=$('gc'),g=cv.getContext('2d');
-let W=0,H=0,raf=0,last=0,t=0,y=0,v=0,held=false,acc='#4aa3ff',song,env=null,phase=null,dots=new Map(),trail=[],sparks=[],score=0,streak=0,glow=1,hint,lock,token=0;
+let W=0,H=0,raf=0,last=0,t=0,y=0,v=0,held=false,acc='#4aa3ff',song,env=null,phase=null,dots=new Map(),trail=[],sparks=[],score=0,streak=0,glow=1,hint,lock,token=0,pace=.9,level=.9,flash=0,best=0,beaten=false;
+/* more combo every 10 in a row; pace follows how well you play */
+const mult=()=>Math.min(3,1+Math.floor(streak/10));
+const songKey=s=>s?s.name+'|'+s.blob.size:'';
+const records=()=>{try{return JSON.parse(localStorage.getItem('wave'))||{}}catch(e){return{}}};
+function shout(text){
+ const w=$('gword');w.textContent=text;
+ w.animate([{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'scale(1.1)',offset:.25},{opacity:1,transform:'none',offset:.7},{opacity:0,transform:'translateY(-30px)'}],{duration:1100,easing:'ease-out'});
+}
+function showScore(){
+ const b=$('gscore');b.textContent=score;
+ if(mult()>1){const m=document.createElement('small');m.textContent='×'+mult();b.append(m)}
+}
+function showSong(){$('gsong').textContent=song?song.name+(best?' · 🏆 '+best:''):''}
+function restart(){score=streak=0;glow=1;pace=level=.9;beaten=false;best=records()[songKey(song)]||0;showScore();showSong()}
+function catchDot(d,bx){
+ const before=mult();streak++;score+=mult()*(d.gold?2:1);glow=1;pace=Math.min(1.2,pace+.008);
+ if(mult()>before){flash=1;shout(mult()===2?'عالی! ×۲':'محشر! ×۳')}
+ else if(streak>20&&streak%10===0){flash=1;shout(streak+' تا پشت سر هم!')}
+ if(score>best){
+  if(best&&!beaten){beaten=true;flash=1;shout('🏆 رکورد جدید!')}
+  best=score;const all=records();all[songKey(song)]=best;try{localStorage.setItem('wave',JSON.stringify(all))}catch(e){}showSong();
+ }
+ showScore();
+ for(let n=0;n<(d.gold?14:8);n++){const q=n*6.283/(d.gold?14:8);sparks.push({x:bx,y:d.y,vx:Math.cos(q)*110,vy:Math.sin(q)*110,life:1,gold:d.gold})}
+}
 const cache=new WeakMap();
 async function analyse(s){
  env=phase=null;const mine=++token;
@@ -1262,25 +1289,26 @@ function at(time){
  if(env&&k<env.length-1)return[env[k]+(env[k+1]-env[k])*f,phase[k]+(phase[k+1]-phase[k])*f];
  return[.45+.25*Math.sin(time*.23),time*1.6];
 }
-const pathY=time=>{const[e,p]=at(time);return H*.52+Math.sin(p)*H*(.07+.19*e)};
+const pathY=time=>{const[e,p]=at(time);return H*.52+Math.sin(p)*H*(.07+.19*e)*level};
 function size(){const r=Math.min(2,devicePixelRatio||1);W=box.clientWidth;H=box.clientHeight;cv.width=W*r;cv.height=H*r;g.setTransform(r,0,0,r,0,0)}
 function fresh(){dots.clear();trail=[];sparks=[];t=a.currentTime;y=pathY(t);v=0}
-function newSong(){song=songs[i];score=streak=0;glow=1;$('gscore').textContent=0;$('gsong').textContent=song?song.name:'';analyse(song);fresh()}
+function newSong(){song=songs[i];restart();analyse(song);fresh()}
 function frame(now){
  raf=requestAnimationFrame(frame);
  const dt=Math.min(.05,(now-last)/1000||0);last=now;
  if(songs[i]!==song)newSong();
  const playing=!a.paused;
  $('gpause').textContent=playing?'❚❚':'▶';
- if(playing){t+=dt;const off=a.currentTime-t;if(Math.abs(off)>.35)fresh();else t+=off*.08}
- const speed=W/3.2,bx=W*.26,[energy]=at(t);
+ if(playing){t+=dt;const off=a.currentTime-t;if(Math.abs(off)>.35){if(off<-2)restart();fresh()}else t+=off*.08}
+ level+=(pace-level)*Math.min(1,dt*.7);flash=Math.max(0,flash-dt*1.6);
+ const speed=W/3.2*level,bx=W*.26,[energy]=at(t);
  if(playing){
-  v+=((held?-1:1)*H*.66-v)*Math.min(1,dt/.09);y+=v*dt;
+  v+=((held?-1:1)*H*.72-v)*Math.min(1,dt/.09);y+=v*dt;
   const top=H*.14,bot=H*.9;if(y<top){y=top;v=0}if(y>bot){y=bot;v=0}
   trail.push({t,y});while(trail.length&&(t-trail[0].t)>.25+Math.min(streak,40)*.025)trail.shift();
  }
  g.globalCompositeOperation='source-over';g.fillStyle='#03060d';g.fillRect(0,0,W,H);
- g.fillStyle=acc;
+ g.fillStyle=acc;g.globalAlpha=(mult()-1)*.07+flash*.22;g.fillRect(0,0,W,H);
  for(let k=0;k<50;k++){const x=((k*97.3-t*(12+k%5*7))%W+W)%W;g.globalAlpha=.12+.3*energy*((k%3)/2);g.fillRect(x,(k*173.7)%H,2,2)}
  for(let layer=0;layer<2;layer++){
   g.globalAlpha=.1+layer*.07;g.beginPath();g.moveTo(0,H);
@@ -1291,15 +1319,16 @@ function frame(now){
  for(let k=Math.ceil((t-bx/speed)/.4);k*.4<t+(W-bx)/speed+.4;k++){
   if(k<0)continue;
   let d=dots.get(k);
-  if(!d){d={y:pathY(k*.4),got:k*.4<t+.8?2:0};dots.set(k,d)}
+  if(!d){d={y:pathY(k*.4),got:k*.4<t+.8?2:0,gold:!!env&&at(k*.4)[0]>.72};dots.set(k,d)}
   const x=bx+(k*.4-t)*speed;
   if(!d.got){
-   if(Math.abs(x-bx)<20&&Math.abs(d.y-y)<34){
-    d.got=1;score++;streak++;glow=1;$('gscore').textContent=score;
-    for(let n=0;n<8;n++)sparks.push({x:bx,y:d.y,vx:Math.cos(n*.785)*110,vy:Math.sin(n*.785)*110,life:1});
-   }else if(x<bx-24){d.got=2;streak=0;glow=.45}
+   if(playing&&Math.abs(x-bx)<20&&Math.abs(d.y-y)<34+(1-level)*30){d.got=1;catchDot(d,bx)}
+   else if(playing&&x<bx-24){d.got=2;streak=0;glow=.45;pace=Math.max(.75,pace-.05);showScore()}
   }
-  if(d.got!==1){g.globalAlpha=d.got?.18:.25;g.beginPath();g.arc(x,d.y,11,0,7);g.fill();g.globalAlpha=d.got?.3:1;g.beginPath();g.arc(x,d.y,4.5,0,7);g.fill()}
+  if(d.got!==1){
+   g.fillStyle=d.gold?'#ffd34d':acc;const big=d.gold?1.45:1;
+   g.globalAlpha=d.got?.18:.25;g.beginPath();g.arc(x,d.y,11*big,0,7);g.fill();g.globalAlpha=d.got?.3:1;g.beginPath();g.arc(x,d.y,4.5*big,0,7);g.fill();
+  }
  }
  for(const k of dots.keys())if(k*.4<t-3)dots.delete(k);
  glow=Math.min(1,glow+dt*.25);
@@ -1313,7 +1342,7 @@ function frame(now){
  g.globalAlpha=glow;g.fillStyle=halo;g.beginPath();g.arc(bx,y,R*3,0,7);g.fill();
  g.fillStyle=acc;
  sparks=sparks.filter(p=>(p.life-=dt*2)>0);
- for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=p.life;g.beginPath();g.arc(p.x,p.y,3*p.life,0,7);g.fill()}
+ for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=p.life;g.fillStyle=p.gold?'#ffd34d':acc;g.beginPath();g.arc(p.x,p.y,3*p.life,0,7);g.fill()}
  g.globalAlpha=1;g.globalCompositeOperation='source-over';
 }
 window.openGame=()=>{
