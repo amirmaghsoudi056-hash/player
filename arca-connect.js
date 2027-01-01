@@ -178,7 +178,9 @@ function addDialog() {
     const category = h('input', { placeholder: 'دسته (اختیاری)', 'aria-label': 'دسته', dir: 'auto' });
     const err = h('p', { cls: 'err', role: 'alert' });
     body.replaceChildren(text, name, category, err, btn('افزودن', async () => {
-      const { ok, bad } = parseMany(text.value);
+      const pasted = text.value.trim();
+      if (isHttps(pasted)) return subForm(pasted, name.value.trim()); // a subscription link pasted in the link tab
+      const { ok, bad } = parseMany(pasted);
       if (!ok.length) { err.textContent = bad[0] || 'لینکی وارد نشده است'; return; }
       try {
         const r = await save(ok, { name: name.value.trim(), category: category.value.trim() });
@@ -187,7 +189,7 @@ function addDialog() {
     }, 'primary'));
   }
 
-  function subForm() {
+  function subForm(prefill, prefillName) {
     mark(1);
     const url = h('input', { type: 'url', placeholder: 'https://…', dir: 'ltr', 'aria-label': 'لینک اشتراک', autocomplete: 'off' });
     const name = h('input', { placeholder: 'نام اشتراک', 'aria-label': 'نام اشتراک', dir: 'auto' });
@@ -210,6 +212,7 @@ function addDialog() {
       } finally { go.disabled = false; }
     }, 'primary');
     body.replaceChildren(url, name, manual, err, go);
+    if (typeof prefill === 'string') { url.value = prefill; name.value = prefillName || ''; go.click(); }
   }
 }
 
