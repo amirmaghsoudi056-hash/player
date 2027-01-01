@@ -568,13 +568,13 @@ function load(n,go,back){
  if(!songs.length)return;
  const next=(n+songs.length)%songs.length;
  if(!back&&i>=0&&songs[i]&&songs[i]!==songs[next]){past.push(songs[i]);if(past.length>100)past.shift()}
- resume=null;known=0;dragging=false;
+ resume=null;known=0;dragging=false;lastT=0;
  i=(n+songs.length)%songs.length;
  if(on('shuf'))played.add(songs[i]);
  if(url)URL.revokeObjectURL(url);
  url=URL.createObjectURL(songs[i].blob);a.src=url;
  if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:songs[i].name,artist:'ARCA Team',artwork:[{src:'icon.png',sizes:'512x512',type:'image/png'}]});
- $('sub').textContent='Innovation Group';artFor=undefined;render();if(go)a.play().catch(()=>{});
+ $('sub').textContent='Innovation Group';artFor=undefined;render();if(go){a.play().catch(()=>{});keep()}
 }
 function remove(n){
  try{if(db&&songs[n].id)store('readwrite').delete(songs[n].id)}catch(e){}
@@ -584,20 +584,22 @@ function remove(n){
 }
 const on=id=>$(id).getAttribute('aria-pressed')==='true';
 let upcoming=null,past=[];
-/* songs already heard since shuffle was switched on: never picked again until it is switched off and on */
+/* songs already heard in this shuffle round: not picked again until every song has played */
 const played=new Set();
 function queue(){
  const l=songs.filter(s=>!favQueue||s.fav);
  return l.length?l:songs;
 }
 function plan(fresh){
- const cur=songs[i],l=queue(),mix=on('shuf');
- if(fresh||!l.includes(upcoming)||upcoming===cur||(mix&&played.has(upcoming))){
+ const cur=songs[i],l=queue();
+ if(!on('shuf'))upcoming=l.find(s=>songs.indexOf(s)>i)||l[0]||null;
+ else if(fresh||!l.includes(upcoming)||upcoming===cur||played.has(upcoming)){
   const others=l.filter(s=>s!==cur);
-  if(mix){const left=others.filter(s=>!played.has(s));upcoming=left.length?left[Math.floor(Math.random()*left.length)]:null}
-  else upcoming=others.length?l.find(s=>songs.indexOf(s)>i)||l[0]:l[0]||null;
+  let left=others.filter(s=>!played.has(s));
+  if(!left.length&&others.length){played.clear();if(cur)played.add(cur);left=others}
+  upcoming=left.length?left[Math.floor(Math.random()*left.length)]:null;
  }
- $('nextName').textContent=a.loop?'تکرار همین آهنگ':upcoming?upcoming.name:on('shuf')&&songs.length?'همه‌ی آهنگ‌ها پخش شدن':'—';
+ $('nextName').textContent=a.loop?'تکرار همین آهنگ':upcoming?upcoming.name:'—';
 }
 function step(){
  if(!songs.length){sheet('sList');return}
@@ -605,10 +607,13 @@ function step(){
 }
 function prevSong(){
  if(a.currentTime>3){a.currentTime=0;return}
- let s;while(past.length&&!songs.includes(s=past.pop()));
- const cur=songs[i];
- if(s&&songs.includes(s)&&s!==cur){load(songs.indexOf(s),true,true);return}
- if(on('shuf')||!songs.length){a.currentTime=0;return}
+ if(!songs.length)return;
+ /* shuffle goes back through what was heard; normal order goes to the song above */
+ if(on('shuf')){
+  let s;while(past.length&&(!songs.includes(s=past.pop())||s===songs[i]));
+  if(s&&songs.includes(s)&&s!==songs[i])load(songs.indexOf(s),true,true);else a.currentTime=0;
+  return;
+ }
  const l=queue(),before=l.filter(x=>songs.indexOf(x)<i);
  load(songs.indexOf(before.pop()||l[l.length-1]),true,true);
 }
@@ -634,8 +639,8 @@ function holdable(id,dir,tap){
 }
 holdable('next',1,step);
 holdable('prev',-1,prevSong);
-$('play').onclick=()=>{if(!songs.length){sheet('sList');return}if(i<0)load(0,true);else a.paused?a.play().catch(()=>{}):a.pause()};
-for(const id of['shuf','rep'])$(id).onclick=()=>{$(id).setAttribute('aria-pressed',!on(id));a.loop=on('rep');if(id==='shuf'){played.clear();if(songs[i])played.add(songs[i])}plan(id==='shuf')};
+$('play').onclick=()=>{if(!songs.length){sheet('sList');return}if(i<0)load(0,true);else if(a.paused){revive();a.play().catch(()=>{})}else a.pause()};
+for(const id of['shuf','rep'])$(id).onclick=()=>{$(id).setAttribute('aria-pressed',!on(id));a.loop=on('rep');if(id==='shuf'){played.clear();past=[];if(songs[i])played.add(songs[i])}plan(id==='shuf');saveMode();keep()};
 $('fav').onclick=()=>{const s=songs[i];if(!s)return;s.fav=!s.fav;try{if(s.id)store('readwrite').put({...s})}catch(e){}render()};
 a.onplay=()=>{$('play').innerHTML=P;$('play').setAttribute('aria-label','Pause');$('stage').classList.add('playing')};
 a.onpause=()=>{$('play').innerHTML=Q;$('play').setAttribute('aria-label','Play');$('stage').classList.remove('playing')};
@@ -670,7 +675,7 @@ function lockButtons(){
  if(!('mediaSession'in navigator))return;
  const set=(k,f)=>{try{navigator.mediaSession.setActionHandler(k,f)}catch(e){}};
  set('seekbackward',null);set('seekforward',null);
- set('play',()=>a.play().catch(()=>{}));set('pause',()=>a.pause());
+ set('play',()=>{revive();a.play().catch(()=>{})});set('pause',()=>a.pause());
  set('nexttrack',step);set('previoustrack',prevSong);
  set('seekto',d=>{jumpTo(d.seekTime);keep()});
 }
@@ -683,7 +688,7 @@ for(const ev of['loadedmetadata','seeked','pause'])a.addEventListener(ev,lockPos
 lockButtons();
 const r=indexedDB.open('player',1);
 r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id',autoIncrement:true});
-r.onsuccess=()=>{db=r.result;store('readonly').getAll().onsuccess=e=>{songs=e.target.result.reverse();render();restore();Promise.all(songs.map(async s=>s.blob=await typed(s.blob)))}};
+r.onsuccess=()=>{db=r.result;store('readonly').getAll().onsuccess=e=>{songs=e.target.result.reverse();restore();render();Promise.allSettled(songs.map(async s=>s.blob=await typed(s.blob))).then(freshen)}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 /* tap feel: grow, dip, settle */
@@ -924,23 +929,53 @@ $('share').onclick=async()=>{
  for(const f of out){const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=f.name;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),10000)}
 };
 $('pclose').onclick=closeSheets;
-/* remember the song and the position between launches */
-let resume=null,saved=0;
+/* remember the song, the position and the play mode between launches */
+let resume=null,saved=0,lastT=0;
+function saveMode(){try{localStorage.setItem('mode',JSON.stringify({shuf:on('shuf'),rep:on('rep')}))}catch(e){}}
 function keep(){
- if(i<0||!songs[i])return;
- try{localStorage.setItem('last',JSON.stringify({id:songs[i].id,t:resume??a.currentTime,d:length(),fav:favQueue}))}catch(e){}
+ /* an emptied player reports 0: do not overwrite the real position with it */
+ if(i<0||!songs[i]||(resume===null&&a.readyState<1&&a.paused&&lastT>0))return;
+ lastT=resume??a.currentTime;
+ const ids=l=>[...l].map(s=>s.id).filter(Boolean);
+ try{localStorage.setItem('last',JSON.stringify({id:songs[i].id,t:lastT,d:length(),fav:favQueue,next:upcoming?.id,played:ids(played),past:ids(past)}))}catch(e){}
 }
-async function restore(){
- let l;try{l=JSON.parse(localStorage.getItem('last'))}catch(e){}
- const s=l&&songs.find(s=>s.id===l.id);
- if(!s)return;
- /* a fresh in-memory copy: iPhone may not seek in a blob read straight from storage */
- try{const t=await typed(s.blob);s.blob=new Blob([await t.arrayBuffer()],{type:t.type})}catch(e){}
- const n=songs.indexOf(s);
- if(n<0||i>=0)return;
- favQueue=!!l.fav;load(n,false);resume=l.t||0;known=l.d||0;tries=0;a.load();
- $('cur').textContent=fmt(resume);
- if(known){$('dur').textContent=fmt(known);$('seek').value=resume/known*1000;fill($('seek'))}
+/* runs at once, before any button can be pressed, so play never starts from the first song by mistake */
+function restore(){
+ let m,l;try{m=JSON.parse(localStorage.getItem('mode'))}catch(e){}
+ for(const id of['shuf','rep'])if(m&&m[id])$(id).setAttribute('aria-pressed','true');
+ a.loop=on('rep');
+ try{l=JSON.parse(localStorage.getItem('last'))}catch(e){}
+ const byId=id=>songs.find(s=>s.id===id);
+ const s=l&&byId(l.id);
+ if(!s||i>=0)return;
+ favQueue=!!l.fav;
+ for(const p of(l.played||[]).map(byId))if(p)played.add(p);
+ past=(l.past||[]).map(byId).filter(Boolean);
+ upcoming=byId(l.next)||null;
+ load(songs.indexOf(s),false,true);
+ hold(l.t||0,l.d||0);lastT=l.t||0;
+}
+/* put the current song back at a given second */
+function hold(t,d){
+ resume=t;known=d;tries=0;a.load();
+ $('cur').textContent=fmt(t);
+ if(d){$('dur').textContent=fmt(d);$('seek').value=t/d*1000;fill($('seek'))}
+}
+function reopen(t){
+ const d=length();
+ if(url)URL.revokeObjectURL(url);
+ url=URL.createObjectURL(songs[i].blob);a.src=url;hold(t,d);
+}
+/* a fresh in-memory copy: iPhone may not seek in a blob read straight from storage */
+async function freshen(){
+ const s=songs[i];if(!s||!a.paused)return;
+ try{s.blob=new Blob([await s.blob.arrayBuffer()],{type:s.blob.type})}catch(e){return}
+ if(songs[i]===s&&a.paused&&!dragging)reopen(resume??a.currentTime);
+}
+/* after a long time in the background iPhone may empty the player: reopen at the saved second */
+function revive(){
+ if(i<0||!songs[i]||!a.paused||resume!==null)return;
+ if(a.error||!a.getAttribute('src')||a.readyState<1||(lastT>3&&a.currentTime<1&&!a.ended))reopen(lastT);
 }
 /* iPhone can ignore a jump made too early, so repeat it until it sticks */
 function seekBack(){
@@ -953,7 +988,7 @@ for(const ev of['loadedmetadata','canplay','playing','seeked','timeupdate'])a.ad
 a.addEventListener('timeupdate',()=>{if(Date.now()-saved>2000){saved=Date.now();keep()}});
 a.addEventListener('pause',keep);
 addEventListener('pagehide',keep);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keep();else revive()});
 /* typing tools. fa/fingilish pairs: "finglish:فارسی", first spelling wins in each direction */
 const W='salam:سلام slam:سلام salaam:سلام dadash:داداش chetori:چطوری chetory:چطوری khobi:خوبی khubi:خوبی khoobi:خوبی khobam:خوبم mamnon:ممنون mamnoon:ممنون merci:مرسی mersi:مرسی khodahafez:خداحافظ bale:بله are:آره na:نه kojai:کجایی koja:کجا chera:چرا key:کی ki:کی chi:چی chie:چیه esm:اسم man:من to:تو ma:ما shoma:شما oon:اون un:اون in:این emrooz:امروز emruz:امروز farda:فردا dirooz:دیروز shab:شب bekheir:بخیر bekheyr:بخیر sobh:صبح kheyli:خیلی kheili:خیلی khob:خوب khoob:خوب bad:بد bia:بیا boro:برو khone:خونه khoone:خونه dost:دوست dust:دوست madar:مادر pedar:پدر maman:مامان baba:بابا bebakhshid:ببخشید mikham:میخوام mikhaam:میخوام nemikham:نمیخوام daram:دارم nadaram:ندارم dari:داری midonam:میدونم nemidonam:نمیدونم miram:میرم miay:میای miam:میام mishe:میشه nemishe:نمیشه hast:هست nist:نیست ast:است che:چه khabar:خبر dige:دیگه hala:حالا alan:الان bad:بعد az:از ba:با be:به ro:رو ra:را ke:که va:و ham:هم age:اگه vali:ولی chon:چون ye:یه yek:یک do:دو se:سه doset:دوستت dostet:دوستت kar:کار mikoni:میکنی mikonam:میکنم konam:کنم koni:کنی bede:بده begir:بگیر bego:بگو goftam:گفتم gofti:گفتی raftam:رفتم oomadam:اومدم eshgh:عشق jan:جان joon:جون azizam:عزیزم aziz:عزیز lotfan:لطفا dorost:درست shod:شد nashod:نشد ali:عالی aali:عالی mashti:مشتی damet:دمت garm:گرم ghorbanet:قربانت fadat:فدات chetor:چطور chand:چند saat:ساعت pool:پول ab:آب nan:نان ghaza:غذا'.split(' ').map(p=>p.split(':'));
 const f2p={},p2f={};for(const[f,p]of W){f2p[f]??=p;p2f[p]??=f}
