@@ -2270,5 +2270,149 @@ $('eclose').onclick=()=>{stop();$('estage').classList.remove('full');box.hidden=
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run){run.done=false;stop()}});
 })();
 </script>
+<div id="vid" hidden>
+<style>
+#vid{position:fixed;inset:0;z-index:70;overflow-y:auto;overscroll-behavior:contain;background:#07111f;color:#eaf4ff;direction:rtl;font-size:15px;padding:calc(12px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+#vid[hidden],#vid [hidden]{display:none!important}
+#vid .in{max-width:520px;margin:auto}
+#vid header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#vid header b{font-size:19px}#vid header i{width:46px}
+#vid button,#vid a.b{display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px 10px;border-radius:14px;border:1px solid #ffffff22;background:#102440;color:#eaf4ff;font:inherit;text-decoration:none;cursor:pointer}
+#vid button.main{background:#1b6fd0;border-color:transparent;font-weight:700}
+#vid textarea{display:block;width:100%;min-height:86px;padding:12px;border-radius:14px;border:1px solid #ffffff2a;background:#ffffff10;color:#fff;font:inherit;font-size:16px;direction:ltr;-webkit-user-select:text;user-select:text}
+#vid .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#vid video,#vid iframe{display:block;width:100%;margin-top:12px;border:0;border-radius:16px;background:#000}
+#vid video{max-height:50vh}#vid iframe{aspect-ratio:16/9}
+#vid progress{width:100%;height:14px;margin-top:12px;accent-color:#4aa3ff}
+#vid p{margin:8px 0;line-height:1.9}#vid .dim{color:#97a9c2;font-size:13px}
+</style>
+<div class="in">
+<header><button id="vback" type="button" aria-label="بازگشت">‹</button><b>🎬 دانلود و پخش فیلم</b><i></i></header>
+<textarea id="vlink" placeholder="https://… .mp4" aria-label="لینک یا کد فیلم" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<div class="g2"><button id="vpaste" type="button">📋 چسباندن</button><button id="vshow" type="button">▶️ نمایش</button></div>
+<div class="g2"><button id="vget" type="button" class="main">⬇️ دانلود</button><button id="vstop" type="button" disabled>⏸ توقف</button></div>
+<progress id="vbar" max="100" value="0" hidden></progress>
+<p id="vstate" role="status"></p>
+<div class="g2" id="vdone" hidden><button id="vsave" type="button" class="main">💾 ذخیره در گوشی</button><button id="vdrop" type="button">پاک کردن</button></div>
+<div class="g2" id="vext" hidden><a class="b" id="vopen" target="_blank" rel="noopener">🧭 دانلود با Safari</a><button id="vcopy" type="button">کپی لینک</button></div>
+<div id="vview"></div>
+<p class="dim">لینک مستقیم فایل فیلم (معمولاً آخرش mp4 داره) یا کد پخش سایت رو بذار. کد پخش فقط نمایش داده می‌شه و دانلود نمی‌شه. فقط چیزی رو دانلود کن که اجازه‌اش رو داری.</p>
+</div>
+<script>
+(()=>{
+const V=id=>document.getElementById(id),root=V('vid');
+const say=t=>V('vstate').textContent=t;
+const size=n=>n>=1073741824?(n/1073741824).toFixed(2)+' گیگ':(n/1048576).toFixed(1)+' مگ';
+const time=s=>s<60?Math.ceil(s)+' ثانیه':s<3600?Math.ceil(s/60)+' دقیقه':(s/3600).toFixed(1)+' ساعت';
+let job=null,viewUrl='',lock=null;
+/* از متن چسبانده‌شده فقط آدرس را برمی‌دارد؛ هیچ کدی اجرا نمی‌شود */
+function parse(text){
+ const t=text.trim();if(!t)return null;
+ let src=t,frame=false;
+ if(t.includes('<')){
+  const d=new DOMParser().parseFromString(t,'text/html');
+  const v=d.querySelector('video[src],video source[src]'),f=d.querySelector('iframe[src]');
+  if(v)src=v.getAttribute('src');else if(f){src=f.getAttribute('src');frame=true}
+  else return null;   /* کدهایی مثل اسکریپت آپارات */
+ }
+ if(src.startsWith('//'))src='https:'+src;
+ let u;try{u=new URL(src)}catch(e){return null}
+ if(!/^https?:$/.test(u.protocol)||u.origin===location.origin)return null;
+ if(!frame){
+  const ap=/aparat\.com\/v\/([\w-]+)/.exec(u.href);
+  if(ap){u=new URL('https://www.aparat.com/video/video/embed/videohash/'+ap[1]+'/vt/frame');frame=true}
+ }
+ return{url:u.href,frame};
+}
+function name(url,type){
+ let n='';try{n=decodeURIComponent(new URL(url).pathname.split('/').pop())}catch(e){}
+ n=n.replace(/[^\p{L}\p{N}. _-]/gu,'').slice(-60)||'film';
+ return /\.(mp4|mov|m4v|webm|mkv)$/i.test(n)?n:n+(/webm/.test(type)?'.webm':/quicktime/.test(type)?'.mov':'.mp4');
+}
+function view(src,frame){
+ const el=document.createElement(frame?'iframe':'video');
+ if(frame){el.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');el.allow='fullscreen; encrypted-media; picture-in-picture';el.allowFullscreen=true;el.title='نمایش فیلم'}
+ else{el.controls=true;el.playsInline=true;el.preload='metadata';el.onplay=()=>document.getElementById('a').pause();el.onerror=()=>say('این لینک مستقیم فیلم نیست یا گوشی این فرمت رو پخش نمی‌کنه.')}
+ el.src=src;V('vview').replaceChildren(el);
+}
+function link(){
+ const p=parse(V('vlink').value);
+ if(!p)say('لینک یا کد درستی پیدا نکردم. لینک باید با https شروع بشه.');
+ else{V('vext').hidden=false;V('vopen').href=p.url}
+ return p;
+}
+const buttons=()=>{const run=!!job&&!!job.ctrl,paused=!!job&&!job.ctrl&&!job.file;V('vstop').disabled=!run;V('vget').disabled=run;V('vget').textContent=paused?'▶️ ادامه':'⬇️ دانلود'};
+const wake=async on=>{try{if(on)lock=await navigator.wakeLock.request('screen');else{lock&&lock.release();lock=null}}catch(e){}};
+function drop(){
+ if(job&&job.ctrl)job.ctrl.abort();
+ job=null;if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl='';
+ V('vbar').hidden=true;V('vdone').hidden=true;buttons();wake(false);
+}
+async function get(){
+ const p=link();if(!p)return;
+ if(p.frame){view(p.url,true);return say('این کد پخشه، نه فایل فیلم؛ فقط می‌شه تماشاش کرد.')}
+ if(!job||job.url!==p.url||job.file){drop();job={url:p.url,parts:[],got:0,total:0,type:''}}
+ const j=job,ctrl=j.ctrl=new AbortController();buttons();wake(true);
+ say('در حال وصل شدن…');
+ let buf=[],held=0;
+ const flush=()=>{if(buf.length){j.parts.push(new Blob(buf));buf=[];held=0}};
+ try{
+  let r=await fetch(j.url,{signal:ctrl.signal,headers:j.got?{Range:'bytes='+j.got+'-'}:{}});
+  if(j.got&&r.status!==206){j.parts=[];j.got=0;if(!r.ok)r=await fetch(j.url,{signal:ctrl.signal})}
+  if(!r.ok)throw new Error('سایت خطا داد: '+r.status);
+  j.type=(r.headers.get('content-type')||'').split(';')[0];
+  if(/^text\/|json|mpegurl/.test(j.type))throw new Error('این لینکِ خودِ فایل فیلم نیست (صفحه‌ی سایت یا پخش زنده است).');
+  const len=+r.headers.get('content-length')||0;j.total=len?j.got+len:j.total;
+  V('vbar').hidden=false;
+  const reader=r.body.getReader(),t0=Date.now(),from=j.got;let shown=0;
+  for(;;){
+   const{done,value}=await reader.read();
+   if(done)break;
+   if(job!==j||j.ctrl!==ctrl)return;
+   buf.push(value);held+=value.length;j.got+=value.length;
+   if(held>8388608)flush();
+   if(Date.now()-shown>400){
+    shown=Date.now();
+    const speed=(j.got-from)/Math.max(.5,(shown-t0)/1000);
+    if(j.total){V('vbar').value=j.got/j.total*100;say(size(j.got)+' از '+size(j.total)+' ('+Math.floor(j.got/j.total*100)+'٪) · '+size(speed)+'/ثانیه · مونده '+time((j.total-j.got)/speed)+(j.total>734003200?' · فایل بزرگه؛ اگه برنامه بسته شد از Safari بگیر.':''))}
+    else{V('vbar').removeAttribute('value');say(size(j.got)+' دانلود شد (حجم کل رو سایت نگفته)')}
+   }
+  }
+  flush();
+  if(j.total&&j.got<j.total)throw new TypeError('cut');
+  j.file=new File(j.parts,name(j.url,j.type),{type:j.type.startsWith('video/')?j.type:'video/mp4'});j.parts=[];
+  j.ctrl=null;V('vbar').value=100;V('vdone').hidden=false;
+  viewUrl=URL.createObjectURL(j.file);view(viewUrl,false);
+  say('دانلود تموم شد ✓ '+size(j.got)+'. حالا «ذخیره در گوشی» رو بزن.');
+  buttons();wake(false);
+ }catch(e){
+  flush();
+  if(job!==j||j.ctrl!==ctrl)return;
+  j.ctrl=null;wake(false);buttons();
+  say(ctrl.signal.aborted?'متوقف شد در '+size(j.got)+'. «ادامه» رو بزن.':
+   j.got?'اتصال قطع شد در '+size(j.got)+'. «ادامه» رو بزن.':
+   e instanceof TypeError?'این سایت اجازه‌ی دانلود داخل برنامه رو نمی‌ده (یا اینترنت قطعه). «دانلود با Safari» رو بزن.':e.message);
+ }
+}
+V('vget').onclick=get;
+V('vstop').onclick=()=>job&&job.ctrl&&job.ctrl.abort();
+V('vshow').onclick=()=>{const p=link();if(p){view(p.url,p.frame);say('')}};
+V('vpaste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t)V('vlink').value=t}catch(e){V('vlink').focus();say('توی کادر نگه دار و Paste رو بزن.')}};
+V('vsave').onclick=async()=>{
+ const f=job&&job.file;if(!f)return;
+ try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return say('اگه Save to Files رو زدی، توی همون پوشه است.')}}
+ catch(e){if(e.name==='AbortError')return}
+ const l=document.createElement('a');l.href=viewUrl;l.download=f.name;l.click();
+};
+let sure=false;
+V('vdrop').onclick=()=>{if(!sure){sure=true;V('vdrop').textContent='مطمئنی؟';return}sure=false;V('vdrop').textContent='پاک کردن';drop();V('vview').replaceChildren();say('')};
+V('vcopy').onclick=async()=>{try{await navigator.clipboard.writeText(V('vopen').href);say('لینک کپی شد ✓')}catch(e){say('کپی نشد.')}};
+V('vback').onclick=()=>{root.hidden=true;const v=root.querySelector('video');if(v)v.pause();if(root.querySelector('iframe'))V('vview').replaceChildren()};
+for(const ev of['touchstart','touchend'])root.addEventListener(ev,e=>e.stopPropagation(),{passive:true});
+const ed=document.getElementById('edopen');
+if(ed){const b=document.createElement('button');b.id='vidopen';b.type='button';b.className=ed.className;b.style.cssText=(ed.getAttribute('style')||'')+';margin-top:10px';b.textContent='🎬 دانلود و پخش فیلم';b.onclick=()=>{root.hidden=false};ed.after(b)}
+})();
+</script>
+</div>
 </body>
 </html>
