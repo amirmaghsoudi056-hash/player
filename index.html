@@ -2288,7 +2288,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&run){run.d
 </style>
 <div class="in">
 <header><button id="vback" type="button" aria-label="بازگشت">‹</button><b>🎬 دانلود و پخش فیلم</b><i></i></header>
-<textarea id="vlink" placeholder="https://… .mp4" aria-label="لینک یا کد فیلم" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<textarea id="vlink" placeholder="لینک فیلم (mp4) یا ریلز اینستاگرام" aria-label="لینک یا کد فیلم" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 <div class="g2"><button id="vpaste" type="button">📋 چسباندن</button><button id="vshow" type="button">▶️ نمایش</button></div>
 <div class="g2"><button id="vget" type="button" class="main">⬇️ دانلود</button><button id="vstop" type="button" disabled>⏸ توقف</button></div>
 <progress id="vbar" max="100" value="0" hidden></progress>
@@ -2296,7 +2296,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&run){run.d
 <div class="g2" id="vdone" hidden><button id="vsave" type="button" class="main">💾 ذخیره در گوشی</button><button id="vdrop" type="button">پاک کردن</button></div>
 <div class="g2" id="vext" hidden><a class="b" id="vopen" target="_blank" rel="noopener">🧭 دانلود با Safari</a><button id="vcopy" type="button">کپی لینک</button></div>
 <div id="vview"></div>
-<p class="dim">لینک مستقیم فایل فیلم (معمولاً آخرش mp4 داره) یا کد پخش سایت رو بذار. کد پخش فقط نمایش داده می‌شه و دانلود نمی‌شه. فقط چیزی رو دانلود کن که اجازه‌اش رو داری.</p>
+<details><summary class="dim">⚙️ آدرس سرور ریلز (فقط یک بار)</summary><textarea id="vapi" placeholder="https://your-service.onrender.com" aria-label="آدرس سرور ریلز" autocapitalize="off" spellcheck="false" style="min-height:52px"></textarea></details>
+<p class="dim">لینک مستقیم فایل فیلم (معمولاً آخرش mp4 داره)، لینک ریلز عمومی اینستاگرام یا کد پخش سایت رو بذار. کد پخش فقط نمایش داده می‌شه و دانلود نمی‌شه. فقط چیزی رو دانلود کن که اجازه‌اش رو داری.</p>
 </div>
 <script>
 (()=>{
@@ -2324,7 +2325,13 @@ function parse(text){
  }
  return{url:u.href,frame};
 }
+/* ریلز اینستاگرام از سرور خودمون (Render) گرفته می‌شه */
+const reelId=url=>{const u=new URL(url);return/(^|\.)instagram\.com$/.test(u.hostname)?(/^\/(?:[\w.]+\/)?reels?\/([\w-]+)/.exec(u.pathname)||[])[1]:undefined};
+const api=()=>V('vapi').value.trim().replace(/\/+$/,'');
+try{V('vapi').value=localStorage.getItem('arkaReelsApiBase')||''}catch(e){}
+V('vapi').onchange=()=>{try{localStorage.setItem('arkaReelsApiBase',api())}catch(e){}};
 function name(url,type){
+ const id=reelId(url);if(id)return'reel-'+id+'.mp4';
  let n='';try{n=decodeURIComponent(new URL(url).pathname.split('/').pop())}catch(e){}
  n=n.replace(/[^\p{L}\p{N}. _-]/gu,'').slice(-60)||'film';
  return /\.(mp4|mov|m4v|webm|mkv)$/i.test(n)?n:n+(/webm/.test(type)?'.webm':/quicktime/.test(type)?'.mov':'.mp4');
@@ -2338,7 +2345,7 @@ function view(src,frame){
 function link(){
  const p=parse(V('vlink').value);
  if(!p)say('لینک یا کد درستی پیدا نکردم. لینک باید با https شروع بشه.');
- else{V('vext').hidden=false;V('vopen').href=p.url}
+ else{V('vext').hidden=!!reelId(p.url);V('vopen').href=p.url}
  return p;
 }
 const buttons=()=>{const run=!!job&&!!job.ctrl,paused=!!job&&!job.ctrl&&!job.file;V('vstop').disabled=!run;V('vget').disabled=run;V('vget').textContent=paused?'▶️ ادامه':'⬇️ دانلود'};
@@ -2351,13 +2358,18 @@ function drop(){
 async function get(){
  const p=link();if(!p)return;
  if(p.frame){view(p.url,true);return say('این کد پخشه، نه فایل فیلم؛ فقط می‌شه تماشاش کرد.')}
+ const id=reelId(p.url);
+ if(id&&!api()){V('vapi').closest('details').open=true;return say('اول آدرس سرور Render رو توی کادر پایین بذار.')}
  if(!job||job.url!==p.url||job.file){drop();job={url:p.url,parts:[],got:0,total:0,type:''}}
  const j=job,ctrl=j.ctrl=new AbortController();buttons();wake(true);
- say('در حال وصل شدن…');
+ say(id?'سرور داره ریلز رو آماده می‌کنه… ممکنه یکی دو دقیقه طول بکشه.':'در حال وصل شدن…');
  let buf=[],held=0;
  const flush=()=>{if(buf.length){j.parts.push(new Blob(buf));buf=[];held=0}};
  try{
-  let r=await fetch(j.url,{signal:ctrl.signal,headers:j.got?{Range:'bytes='+j.got+'-'}:{}});
+  if(id){j.parts=[];j.got=0;j.total=0}   /* سرور ادامه‌ی دانلود نداره */
+  let r=id?await fetch(api()+'/api/reels/download',{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({url:'https://www.instagram.com/reel/'+id+'/'})})
+   :await fetch(j.url,{signal:ctrl.signal,headers:j.got?{Range:'bytes='+j.got+'-'}:{}});
+  if(id&&!r.ok){const m=await r.json().catch(()=>({}));throw new Error(m.error||'سرور خطا داد: '+r.status)}
   if(j.got&&r.status!==206){j.parts=[];j.got=0;if(!r.ok)r=await fetch(j.url,{signal:ctrl.signal})}
   if(!r.ok)throw new Error('سایت خطا داد: '+r.status);
   j.type=(r.headers.get('content-type')||'').split(';')[0];
@@ -2391,12 +2403,13 @@ async function get(){
   j.ctrl=null;wake(false);buttons();
   say(ctrl.signal.aborted?'متوقف شد در '+size(j.got)+'. «ادامه» رو بزن.':
    j.got?'اتصال قطع شد در '+size(j.got)+'. «ادامه» رو بزن.':
+   e instanceof TypeError&&id?'به سرور وصل نشد. آدرس Render رو چک کن و دوباره بزن.':
    e instanceof TypeError?'این سایت اجازه‌ی دانلود داخل برنامه رو نمی‌ده (یا اینترنت قطعه). «دانلود با Safari» رو بزن.':e.message);
  }
 }
 V('vget').onclick=get;
 V('vstop').onclick=()=>job&&job.ctrl&&job.ctrl.abort();
-V('vshow').onclick=()=>{const p=link();if(p){view(p.url,p.frame);say('')}};
+V('vshow').onclick=()=>{const p=link();if(p&&reelId(p.url))return say('برای دیدن ریلز، اول «دانلود» رو بزن.');if(p){view(p.url,p.frame);say('')}};
 V('vpaste').onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t)V('vlink').value=t}catch(e){V('vlink').focus();say('توی کادر نگه دار و Paste رو بزن.')}};
 V('vsave').onclick=async()=>{
  const f=job&&job.file;if(!f)return;

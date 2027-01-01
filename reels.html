@@ -24,10 +24,10 @@
   <main class="wrap">
     <div class="brand">ARKA PLAYER</div>
     <section class="panel">
-      <h1>دانلودر Instagram Reels</h1>
-      <p class="sub">لینک ریلز عمومی را وارد کن تا فایل ویدئویی از طریق سرور ARKA دریافت شود.</p>
+      <h1>دانلودر ویدئو و ریلز</h1>
+      <p class="sub">لینک ریلز عمومی اینستاگرام یا لینک مستقیم فیلم (mp4، mkv، webm) را وارد کن.</p>
       <form id="form">
-        <label for="reelUrl">لینک ریلز اینستاگرام</label>
+        <label for="reelUrl">لینک ویدئو</label>
         <input id="reelUrl" type="url" placeholder="https://www.instagram.com/reel/..." required autocomplete="url">
         <button id="downloadBtn" type="submit">دریافت ویدئو</button>
       </form>
@@ -41,9 +41,12 @@
   </main>
 <script>
 const $ = id => document.getElementById(id);
-$("apiBase").value = localStorage.getItem("arkaReelsApiBase") || "";
+let saved = "";
+try { saved = localStorage.getItem("arkaReelsApiBase") || ""; } catch {}
+// وقتی صفحه از خود سرور Render باز شود، آدرس خودکار پر می‌شود
+$("apiBase").value = location.hostname.endsWith(".onrender.com") ? location.origin : saved;
 $("apiBase").addEventListener("change", () => {
-  localStorage.setItem("arkaReelsApiBase", $("apiBase").value.trim().replace(/\/$/, ""));
+  try { localStorage.setItem("arkaReelsApiBase", $("apiBase").value.trim().replace(/\/$/, "")); } catch {}
 });
 $("form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -51,6 +54,14 @@ $("form").addEventListener("submit", async event => {
   const base = $("apiBase").value.trim().replace(/\/$/, "");
   const button = $("downloadBtn");
   const status = $("status");
+  // لینک مستقیم فایل: بدون سرور، خود مرورگر بازش می‌کند
+  let parsed;
+  try { parsed = new URL(url); } catch {}
+  if (parsed && /^https?:$/.test(parsed.protocol) && /\.(mp4|mkv|webm|mov)$/i.test(parsed.pathname)) {
+    status.textContent = "لینک مستقیم باز می‌شود. اگر پخش شد، از منوی پخش‌کننده «دانلود» را بزن.";
+    location.assign(parsed.href);
+    return;
+  }
   if (!base) { status.textContent = "ابتدا آدرس سرور اختصاصی را در بخش تنظیمات وارد کن."; return; }
   button.disabled = true;
   status.textContent = "در حال بررسی لینک و دریافت ویدئو…";

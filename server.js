@@ -15,10 +15,16 @@ const MAX_BYTES = 100 * 1024 * 1024;
 const TIMEOUT_MS = 90_000;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ||
   "https://amirmaghsoudi056-hash.github.io")
-  .split(",").map(x => x.trim()).filter(Boolean);
+  .split(",").map(x => x.trim().replace(/\/$/, "")).filter(Boolean);
+// Render این متغیر را خودش تنظیم می‌کند (آدرس خود سرویس)
+if (process.env.RENDER_EXTERNAL_URL) ALLOWED_ORIGINS.push(process.env.RENDER_EXTERNAL_URL);
 
 app.disable("x-powered-by");
-app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+app.set("trust proxy", 1);
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: false // اسکریپت داخل reels.html اجرا شود
+}));
 app.use(cors({
   origin(origin, callback) {
     if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
@@ -63,7 +69,8 @@ function runYtDlp(url, outputTemplate) {
     const args = [
       "--no-warnings", "--no-playlist", "--no-progress",
       "--restrict-filenames", "--max-filesize", String(MAX_BYTES),
-      "-f", "best[ext=mp4]/best", "--merge-output-format", "mp4",
+      "-f", "bv*+ba/b", "-S", "vcodec:h264,ext:mp4:m4a",
+      "--merge-output-format", "mp4",
       "-o", outputTemplate, url
     ];
     const child = spawn("yt-dlp", args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -86,6 +93,7 @@ function runYtDlp(url, outputTemplate) {
     child.on("error", err => finish(reject, err));
     child.on("close", code => {
       if (code === 0) return finish(resolve);
+      console.error("yt-dlp failed:", stderr);
       const lower = stderr.toLowerCase();
       if (lower.includes("private") || lower.includes("login") || lower.includes("sign in")) {
         return finish(reject, new Error("این محتوا عمومی نیست یا Instagram برای مشاهده آن ورود می‌خواهد."));
@@ -97,6 +105,10 @@ function runYtDlp(url, outputTemplate) {
     });
   });
 }
+
+app.get("/", (_req, res) => {
+  res.sendFile(path.join(import.meta.dirname, "reels.html"));
+});
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "ARKA Reels API" });
