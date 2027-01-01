@@ -2214,4 +2214,61 @@ async function record(){
  finally{clearInterval(note);if(rec.state!=='inactive'){rec.stop();await stopped}hush.stop();stream.getTracks().forEach(t=>t.stop());busy=false;$('eprog').hidden=true;if(lock){lock.release().catch(()=>{});lock=null}}
  if(!ok||!parts.length)return say('ساخت ویدیو لغو شد.');
  const mime=(rec.mimeType||type).split(';')[0];
- out=new File(parts,'ARCA-video.'+(mime.includes('mp4')?'mp4':'webm'),{type:mime});read
+ out=new File(parts,'ARCA-video.'+(mime.includes('mp4')?'mp4':'webm'),{type:mime});ready();
+ say('آماده‌ست ✔ '+(out.size/1048576).toFixed(1)+' مگابایت. دوباره «ذخیره» رو بزن.');
+}
+async function give(){
+ try{if(navigator.canShare&&navigator.canShare({files:[out]})){await navigator.share({files:[out]});return}}catch(e){if(e.name==='AbortError')return}
+ const x=el('a');x.href=URL.createObjectURL(out);x.download=out.name;x.click();
+}
+/* show what went wrong, so it can be reported */
+const fail=e=>{busy=false;$('eprog').hidden=true;say('خطا: '+(e&&(e.message||e.name)||e)+'\nاز این پیام اسکرین‌شات بگیر.')};
+const guard=fn=>async(...args)=>{try{await fn(...args)}catch(e){fail(e)}};
+
+/* ---------- controls ---------- */
+const recording=()=>run&&run.recording;
+function onAdd(e){const f=[...e.target.files];e.target.value='';if(f.length&&!busy){stop();audio();guard(addFiles)(f)}}
+for(const i of box.querySelectorAll('.eadd'))i.onchange=onAdd;
+const toggle=guard(async()=>{if(busy||recording())return;if(run)return stop();if(!total())return say('اول ویدیو یا عکس اضافه کن.');await play(pos>=total()-.1?0:pos)});
+$('eplay').onclick=$('ebig').onclick=cv.onclick=toggle;
+$('efull').onclick=()=>$('estage').classList.toggle('full');
+$('ecancel').onclick=()=>stop();
+$('eundo').onclick=()=>travel(past,future);$('eredo').onclick=()=>travel(future,past);
+/* drag on the timeline to move through the video */
+const scrub=e=>{const r=$('etrack').getBoundingClientRect();show(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*total())};
+let held=null;
+$('etl').onpointerdown=e=>{if(!total()||recording())return;stop();held=e.clientX;try{$('etl').setPointerCapture(e.pointerId)}catch(x){}scrub(e)};
+$('etl').onpointermove=e=>{if(held!==null)scrub(e)};
+$('etl').onpointerup=e=>{if(held===null)return;const tap=Math.abs(e.clientX-held)<6;held=null;if(tap){const w=where(pos);if(w){sel=w.c;timeline();thumbs();panel()}}else{if(sel&&(where(pos)||{}).c!==sel){sel=null;timeline();thumbs()}panel()}};
+$('etl').onpointercancel=()=>held=null;
+$('etools').onclick=e=>{const b=e.target.closest('button');if(!b)return;tool=b.dataset.t;panel();if(!$('p-'+tool).hidden)$('p-'+tool).scrollIntoView({block:'nearest',behavior:'smooth'})};
+for(const[id,key,conv]of[['espeed','speed',Number],['efilter','filter',String]])$(id).onclick=e=>{const b=e.target.closest('button'),c=current();if(b&&c&&!b.disabled)edit(()=>{c[key]=conv(b.dataset.v);sel=c;if((where(pos)||{}).c!==c)pos=startOf(c)+.05})};
+$('epick').onclick=()=>{
+ const e=$('esongs');if(!e.hidden){e.hidden=true;return}
+ const choose=fn=>()=>{e.hidden=true;if(!busy&&!recording()){audio();fn()}};
+ e.replaceChildren(btn('📁 از فایل‌های گوشی',()=>{e.hidden=true;$('emfile').click()}),btn('🚫 بدون آهنگ',choose(()=>setMusic(null))),...songs.map(s=>btn('🎵 '+s.name,choose(()=>guard(setMusic)(s.blob,s.name)))));
+ e.hidden=false;
+};
+$('emfile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f&&!busy&&!recording()){audio();guard(setMusic)(f,f.name)}};
+const touched=()=>{if(!recording()){stop();out=null;ready()}};
+$('emfrom').oninput=e=>{touched();$('emfromv').textContent=clock(+e.target.value)};
+$('emv').oninput=e=>{touched();$('emvv').textContent=e.target.value+'%'};
+$('evo').oninput=e=>{touched();$('evov').textContent=e.target.value+'%';$('evt').setAttribute('aria-checked',+e.target.value>0)};
+$('evt').onclick=()=>{touched();const on=$('evt').getAttribute('aria-checked')!=='true';$('evt').setAttribute('aria-checked',on);if(on&&!+$('evo').value){$('evo').value=100;$('evov').textContent='100%'}};
+for(const[id,set]of[['eratio',v=>ratio=v],['efit',v=>fit=v],['equal',v=>qual=+v]])$(id).onclick=e=>{
+ const b=e.target.closest('button');if(!b||recording())return;stop();set(b.dataset.v);for(const o of $(id).querySelectorAll('button'))o.classList.toggle('on',o===b);
+ out=null;ready();size();show(pos)};
+$('enew').onclick=e=>{
+ const b=e.currentTarget;if(busy||recording())return;
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent='مطمئنی؟ دوباره بزن';setTimeout(()=>{delete b.dataset.sure;b.textContent='🗑 پروژه‌ی جدید'},3000);return}
+ stop();for(const m of media){if(m.el.tagName==='VIDEO'){m.el.removeAttribute('src');m.el.load();m.el.remove()}URL.revokeObjectURL(m.url)}
+ media=[];clips=[];past=[];future=[];sel=null;pos=0;music=null;$('emctl').hidden=true;$('epick').textContent='🎵 انتخاب آهنگ';changed();say('');
+};
+$('esave').onclick=guard(async()=>{if(run&&run.recording)return;if(out)await give();else await record()});
+$('edopen').onclick=()=>{box.hidden=false;try{navigator.audioSession&&(navigator.audioSession.type='playback')}catch(e){}timeline();thumbs();panel();size();show(pos)};
+$('eclose').onclick=()=>{stop();$('estage').classList.remove('full');box.hidden=true};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run){run.done=false;stop()}});
+})();
+</script>
+</body>
+</html>
